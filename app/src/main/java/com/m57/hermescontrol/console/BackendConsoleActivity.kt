@@ -42,14 +42,18 @@ class BackendConsoleActivity : Activity() {
         }
     }
 
-    private fun sh(script: String, block: (Int, String) -> Unit) {
+    private fun sh(
+        script: String,
+        block: (Int, String) -> Unit,
+    ) {
         Thread {
             try {
-                val process = try {
-                    ProcessBuilder("su", "-c", script).redirectErrorStream(true).start()
-                } catch (e: Exception) {
-                    ProcessBuilder("sh", "-c", script).redirectErrorStream(true).start()
-                }
+                val process =
+                    try {
+                        ProcessBuilder("su", "-c", script).redirectErrorStream(true).start()
+                    } catch (e: Exception) {
+                        ProcessBuilder("sh", "-c", script).redirectErrorStream(true).start()
+                    }
                 val out = process.inputStream.bufferedReader().readText()
                 val code = process.waitFor()
                 block(code, out.trim().takeLast(4000))
@@ -80,7 +84,10 @@ class BackendConsoleActivity : Activity() {
         }.start()
     }
 
-    private fun button(label: String, onClick: () -> Unit): Button {
+    private fun button(
+        label: String,
+        onClick: () -> Unit,
+    ): Button {
         val button = Button(this)
         button.text = label
         button.setOnClickListener {
@@ -173,14 +180,20 @@ class BackendConsoleActivity : Activity() {
     }
 
     private fun saveConfig() {
-        val content = "MODEL=" + modelEdit.text + "\n" +
-            "API_KEY=" + keyEdit.text + "\n" +
-            "BASE_URL=" + baseUrlEdit.text + "\n"
-        envFile().writeText(content)
+        val envLines = listOf(
+            "MODEL=" + modelEdit.text,
+            "API_KEY=" + keyEdit.text,
+            "BASE_URL=" + baseUrlEdit.text,
+        )
+        envFile().writeText(envLines.joinToString("\n") + "\n")
         log("已保存到 " + envFile().absolutePath)
     }
 
-    private fun runScript(name: String, arg: String, what: String) {
+    private fun runScript(
+        name: String,
+        arg: String,
+        what: String,
+    ) {
         val script = File(File(filesDir, "bin"), name)
         if (!script.exists()) {
             log("[$what] 缺少运行脚本: " + script.absolutePath + "（运行时尚未部署）")
