@@ -180,11 +180,12 @@ class BackendConsoleActivity : Activity() {
     }
 
     private fun saveConfig() {
-        val envLines = listOf(
-            "MODEL=" + modelEdit.text,
-            "API_KEY=" + keyEdit.text,
-            "BASE_URL=" + baseUrlEdit.text,
-        )
+        val envLines =
+            listOf(
+                "MODEL=" + modelEdit.text,
+                "API_KEY=" + keyEdit.text,
+                "BASE_URL=" + baseUrlEdit.text,
+            )
         envFile().writeText(envLines.joinToString("\n") + "\n")
         log("已保存到 " + envFile().absolutePath)
     }
