@@ -66,9 +66,10 @@ object LocalBackend {
         }
         for (name in listOf("boot.sh", "stop.sh", "update.sh")) {
             val source = context.assets.open("backend/" + name)
-            val text = source.bufferedReader().use {
-                it.readText()
-            }
+            val text =
+                source.bufferedReader().use {
+                    it.readText()
+                }
             val file = File(bin, name)
             if (!file.exists() || file.readText() != text) {
                 file.writeText(text)
