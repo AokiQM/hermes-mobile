@@ -43,7 +43,11 @@ class BackendConsoleActivity : Activity() {
     private fun sh(script: String, block: (Int, String) -> Unit) {
         Thread {
             try {
-                val p = ProcessBuilder("sh", "-c", script).redirectErrorStream(true).start()
+                val p = try {
+                    ProcessBuilder("su", "-c", script).redirectErrorStream(true).start()
+                } catch (e: Exception) {
+                    ProcessBuilder("sh", "-c", script).redirectErrorStream(true).start()
+                }
                 val out = p.inputStream.bufferedReader().readText()
                 val code = p.waitFor()
                 block(code, out.trim().takeLast(4000))
