@@ -1,8 +1,8 @@
 package com.m57.hermescontrol.backend
 
 import android.content.Context
-import org.json.JSONObject
 import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -185,12 +185,13 @@ object ConfigAssistant {
         yaml: String,
         provider: Provider,
     ): String {
-        val values = linkedMapOf(
-            "default" to provider.model.trim(),
-            "provider" to "custom",
-            "base_url" to provider.baseUrl.trim(),
-            "api_key" to provider.apiKey.trim(),
-        )
+        val values =
+            linkedMapOf(
+                "default" to provider.model.trim(),
+                "provider" to "custom",
+                "base_url" to provider.baseUrl.trim(),
+                "api_key" to provider.apiKey.trim(),
+            )
         val lines = if (yaml.isEmpty()) mutableListOf<String>() else yaml.split("\n").toMutableList()
         while (lines.isNotEmpty() && lines[lines.size - 1].isBlank()) {
             lines.removeAt(lines.size - 1)
@@ -234,6 +235,5 @@ object ConfigAssistant {
         return lines.joinToString("\n") + "\n"
     }
 
-    private fun yamlQuote(value: String): String =
-        "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+    private fun yamlQuote(value: String): String = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 }

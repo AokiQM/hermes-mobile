@@ -234,12 +234,22 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                                     latestTag = latest.tag
                                     versionStatus =
                                         when {
-                                            latest.error.isNotBlank() -> "检查失败：" + latest.error
-                                            latest.tag.isBlank() -> "没有找到可用版本"
-                                            installedVer.isBlank() -> "最新发布：" + latest.tag
+                                            latest.error.isNotBlank() -> {
+                                                "检查失败：" + latest.error
+                                            }
+
+                                            latest.tag.isBlank() -> {
+                                                "没有找到可用版本"
+                                            }
+
+                                            installedVer.isBlank() -> {
+                                                "最新发布：" + latest.tag
+                                            }
+
                                             latest.tag == "v" + installedVer -> {
                                                 "已是最新版本 " + latest.tag
                                             }
+
                                             else -> {
                                                 "发现新版本 " + latest.tag + "（当前 " + installedVer + "）"
                                             }
@@ -369,6 +379,7 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
+                                        .padding(vertical = 8.dp)
                                         .clickable {
                                             showVersions = false
                                             if (!updating) {
@@ -389,8 +400,7 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                                                         }
                                                 }
                                             }
-                                        }
-                                        .padding(vertical = 8.dp),
+                                        },
                             )
                         }
                     }
