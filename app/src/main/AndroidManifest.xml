@@ -282,21 +282,6 @@
             android:foregroundServiceType="microphone" />
 
     
-        <activity
-            android:name=".console.BackendConsoleActivity"
-            android:exported="true"
-            android:label="Hermes 后端" />
-        <activity-alias
-            android:name=".launcher.ConsoleEntry"
-            android:targetActivity=".console.BackendConsoleActivity"
-            android:enabled="true"
-            android:exported="true"
-            android:label="Hermes 后端">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
 </application>
 
 </manifest>

@@ -101,6 +101,7 @@ import com.m57.hermescontrol.ui.settings.SettingsAboutPage
 import com.m57.hermescontrol.ui.settings.SettingsAppearancePage
 import com.m57.hermescontrol.ui.settings.SettingsBehaviorPage
 import com.m57.hermescontrol.ui.settings.SettingsChatPage
+import com.m57.hermescontrol.ui.settings.LocalBackendPage
 import com.m57.hermescontrol.ui.settings.SettingsConnectionPage
 import com.m57.hermescontrol.ui.settings.SettingsLanguagePage
 import com.m57.hermescontrol.ui.settings.SettingsNotificationsPage
@@ -178,6 +179,9 @@ private fun appEntryProvider(
     // LaunchedEffect(snapTo(Closed)) — the scaffold reconciles automatically.
     entry<ClientCertificatesScreen> {
         ClientCertificatesPage(onBack = { NavigationController.goBack() })
+    }
+    entry<SettingsLocalBackend> {
+        LocalBackendPage(onBack = { NavigationController.goBack() })
     }
     entry<SettingsConnection> {
         SettingsConnectionPage(
