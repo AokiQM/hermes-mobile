@@ -19,6 +19,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -42,6 +44,7 @@ import com.m57.hermescontrol.ui.common.ExpressiveTextButton
 import com.m57.hermescontrol.ui.common.HermesScaffold
 import com.m57.hermescontrol.ui.common.NavIcon
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -61,7 +64,20 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
     var editKey by remember { mutableStateOf("") }
     var editModel by remember { mutableStateOf("") }
     var updateVersion by remember { mutableStateOf("") }
+    var logText by remember { mutableStateOf("") }
+    var progress by remember { mutableStateOf(0) }
     val status = LocalHermesStatusColors.current
+
+    LaunchedEffect(state, message) {
+        logText = withContext(Dispatchers.IO) { LocalBackend.readLog(context) }
+    }
+
+    LaunchedEffect(installing) {
+        while (installing) {
+            progress = RuntimeInstaller.progress
+            delay(500)
+        }
+    }
 
     HermesScaffold(
         title = { Text("本地后端") },
@@ -119,7 +135,12 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                                 withContext(Dispatchers.IO) {
                                     val code = LocalBackend.start(context)
                                     state = LocalBackend.state
-                                    message = if (code == 0) "后端已启动" else "启动失败（rc=" + code + "）"
+                                    message =
+                                        when (code) {
+                                            0 -> "后端已启动"
+                                            -2 -> "还没安装运行时，先点下面的「下载并安装运行时」"
+                                            else -> "启动失败（rc=" + code + "），看最下面的日志"
+                                        }
                                 }
                                 state = LocalBackend.state
                                 busy = false
@@ -150,7 +171,7 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                 Text(
                     text =
                         if (installing) {
-                            "下载中 " + RuntimeInstaller.progress + "%"
+                            "下载中 " + progress + "%"
                         } else {
                             "首次使用需要下载运行时（含 Python 与 Hermes）"
                         },
@@ -161,6 +182,7 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                     onClick = {
                         if (!installing) {
                             installing = true
+                            progress = 0
                             scope.launch {
                                 withContext(Dispatchers.IO) {
                                     val ok = RuntimeInstaller.install(context)
@@ -336,6 +358,7 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                                 val script = LocalBackend.scriptFile(context, "update.sh")
                                 val out =
                                     LocalBackend.runSuString(
+                                        context,
                                         "sh '" + script.absolutePath + "' '" + updateVersion.trim() + "'",
                                     )
                                 message = out.takeLast(200)
@@ -343,6 +366,65 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                         }
                     },
                 ) { Text("更新 Hermes") }
+            }
+
+            SectionCard {
+                Text("诊断与日志", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = "启动脚本、root 命令的输出都记在这里",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    ExpressiveTextButton(
+                        onClick = {
+                            scope.launch {
+                                busy = true
+                                withContext(Dispatchers.IO) {
+                                    val who = LocalBackend.runSuString(context, "id")
+                                    message =
+                                        if (who.contains("uid=0")) {
+                                            "Root 已授权"
+                                        } else {
+                                            "Root 不可用：" + who.take(120)
+                                        }
+                                    logText = LocalBackend.readLog(context)
+                                }
+                                busy = false
+                            }
+                        },
+                        enabled = !busy,
+                    ) { Text("检查 Root") }
+                    ExpressiveTextButton(
+                        onClick = {
+                            scope.launch {
+                                logText =
+                                    withContext(Dispatchers.IO) {
+                                        LocalBackend.readLog(context)
+                                    }
+                            }
+                        },
+                    ) { Text("刷新日志") }
+                    ExpressiveTextButton(
+                        onClick = {
+                            LocalBackend.clearLog(context)
+                            logText = ""
+                        },
+                    ) { Text("清空日志") }
+                }
+                if (logText.isBlank()) {
+                    Text(
+                        text = "暂无日志",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Text(
+                        text = logText,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                }
             }
         }
     }
@@ -381,6 +463,17 @@ private fun stateLabel(state: LocalBackend.State): String =
 @Composable
 private fun stateColor(state: LocalBackend.State): Color {
     val status = LocalHermesStatusColors.current
+
+    LaunchedEffect(state, message) {
+        logText = withContext(Dispatchers.IO) { LocalBackend.readLog(context) }
+    }
+
+    LaunchedEffect(installing) {
+        while (installing) {
+            progress = RuntimeInstaller.progress
+            delay(500)
+        }
+    }
     return when (state) {
         LocalBackend.State.RUNNING -> status.success
         LocalBackend.State.ERROR -> status.error

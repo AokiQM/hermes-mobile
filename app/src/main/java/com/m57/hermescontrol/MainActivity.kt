@@ -201,7 +201,13 @@ class MainActivity : ComponentActivity() {
                                 // subsequent new login is handled by AuthLoginScreen.
                                 val savedToken =
                                     remember {
-                                        if (AuthManager.getToken().isNullOrBlank()) {
+                                        val existingUrl = AuthManager.getBaseUrl()
+                                        val existingToken = AuthManager.getToken()
+                                        val isLocalEndpoint =
+                                            existingUrl.isBlank() ||
+                                                existingUrl.contains("127.0.0.1") ||
+                                                existingUrl.contains("localhost")
+                                        if (existingToken.isNullOrBlank() || isLocalEndpoint) {
                                             AuthManager.setBaseUrl(LocalBackend.BASE_URL)
                                             AuthManager.setToken(LocalBackend.token(this@MainActivity))
                                         }

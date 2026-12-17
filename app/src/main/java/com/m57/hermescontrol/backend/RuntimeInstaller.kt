@@ -38,7 +38,7 @@ object RuntimeInstaller {
             val tar = File(context.filesDir, "runtime.tar.gz")
             download(RUNTIME_URL, tar)
             if (EXPECTED_SHA256.isNotEmpty()) {
-                val sum = LocalBackend.runSuString("sha256sum '" + tar.absolutePath + "'")
+                val sum = LocalBackend.runSuString(context, "sha256sum '" + tar.absolutePath + "'")
                 if (!sum.startsWith(EXPECTED_SHA256)) {
                     error = "sha256 mismatch: " + sum
                     running = false
@@ -46,8 +46,7 @@ object RuntimeInstaller {
                 }
             }
             val command = "tar -xzf '" + tar.absolutePath + "' -C '" + runtime.absolutePath + "'"
-            val code = LocalBackend.runSu(command)
-            LocalBackend.runSu("chmod 755 '" + runtime.absolutePath + "/proot'")
+            val code = LocalBackend.runSu(context, command)
             tar.delete()
             if (!LocalBackend.isRuntimeInstalled(context)) {
                 error = "runtime extract incomplete"

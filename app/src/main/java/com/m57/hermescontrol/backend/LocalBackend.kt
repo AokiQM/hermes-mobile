@@ -4,6 +4,9 @@ import android.content.Context
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /** 本地 Hermes 后端的运行时状态与启停控制。 */
 object LocalBackend {
@@ -24,6 +27,7 @@ object LocalBackend {
 
     private const val PREF = "backend_console"
     private const val TOKEN_KEY = "session_token"
+    private const val LOG_FILE = "backend.log"
 
     fun token(context: Context): String {
         val prefs = context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
@@ -40,6 +44,44 @@ object LocalBackend {
             )
         prefs.edit().putString(TOKEN_KEY, generated).apply()
         return generated
+    }
+
+    fun log(
+        context: Context,
+        line: String,
+    ) {
+        try {
+            val file = File(context.filesDir, LOG_FILE)
+            if (file.exists() && file.length() > 256 * 1024) {
+                file.writeText("")
+            }
+            val stamp = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US).format(Date())
+            file.appendText(stamp + " " + line + "\n")
+        } catch (e: Exception) {
+        }
+    }
+
+    fun readLog(context: Context): String {
+        val parts = mutableListOf<String>()
+        try {
+            val backend = File(context.filesDir, LOG_FILE)
+            if (backend.exists()) {
+                parts.add("== backend.log ==")
+                parts.add(backend.readText().takeLast(3000))
+            }
+            val boot = File(context.filesDir, "boot.log")
+            if (boot.exists()) {
+                parts.add("== boot.log ==")
+                parts.add(boot.readText().takeLast(3000))
+            }
+        } catch (e: Exception) {
+        }
+        return parts.joinToString("\n")
+    }
+
+    fun clearLog(context: Context) {
+        File(context.filesDir, LOG_FILE).writeText("")
+        File(context.filesDir, "boot.log").writeText("")
     }
 
     fun runtimeDir(context: Context): File = File(context.filesDir, "runtime")
@@ -100,24 +142,42 @@ object LocalBackend {
         }
     }
 
-    fun runSu(command: String): Int =
+    fun runSu(
+        context: Context,
+        command: String,
+    ): Int {
         try {
+            log(context, "su> " + command)
             val process = ProcessBuilder("su", "-c", command).redirectErrorStream(true).start()
-            process.inputStream.bufferedReader().readText()
-            process.waitFor()
+            val out = process.inputStream.bufferedReader().readText()
+            val code = process.waitFor()
+            if (out.isNotBlank()) {
+                log(context, "su< " + out.trim().take(800))
+            }
+            log(context, "su rc=" + code)
+            return code
         } catch (e: Exception) {
-            -1
+            log(context, "su error: " + e)
+            return -1
         }
+    }
 
-    fun runSuString(command: String): String =
+    fun runSuString(
+        context: Context,
+        command: String,
+    ): String {
         try {
+            log(context, "su> " + command)
             val process = ProcessBuilder("su", "-c", command).redirectErrorStream(true).start()
             val out = process.inputStream.bufferedReader().readText()
             process.waitFor()
-            out.trim()
+            log(context, "su< " + out.trim().take(800))
+            return out.trim()
         } catch (e: Exception) {
-            ""
+            log(context, "su error: " + e)
+            return ""
         }
+    }
 
     fun start(context: Context): Int {
         ensureScripts(context)
@@ -127,7 +187,7 @@ object LocalBackend {
         state = State.STARTING
         val script = scriptFile(context, "boot.sh")
         val command = "nohup sh '" + script.absolutePath + "' >/dev/null 2>&1 &"
-        val code = runSu(command)
+        val code = runSu(context, command)
         var waited = 0
         while (waited < 30000) {
             Thread.sleep(1000)
@@ -141,7 +201,7 @@ object LocalBackend {
     }
 
     fun stop(context: Context): Int {
-        val code = runSu("sh '" + scriptFile(context, "stop.sh").absolutePath + "'")
+        val code = runSu(context, "sh '" + scriptFile(context, "stop.sh").absolutePath + "'")
         refreshState(context)
         return code
     }

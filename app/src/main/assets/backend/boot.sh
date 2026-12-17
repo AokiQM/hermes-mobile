@@ -1,5 +1,6 @@
 #!/system/bin/sh
 D=$(cd "$(dirname "$0")/.." && pwd)
+exec > "$D/boot.log" 2>&1
 R="$D/runtime"
 RFS="$R/rootfs"
 H="$D/hermes_home"
