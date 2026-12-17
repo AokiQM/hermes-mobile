@@ -17,7 +17,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -35,6 +34,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.m57.hermescontrol.applock.AlertDialog
 import com.m57.hermescontrol.backend.HermesUpdater
 import com.m57.hermescontrol.backend.LocalBackend
 import com.m57.hermescontrol.backend.RuntimeInstaller
@@ -175,7 +175,7 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                 Text(
                     text =
                         if (installing) {
-                            "下载中 " + progress + "%"
+                            "下载中 " + progress + "% · " + RuntimeInstaller.status
                         } else {
                             "首次使用需要下载运行时（含 Python 与 Hermes）"
                         },

@@ -15,10 +15,25 @@ object RuntimeInstaller {
     /** 发布时可把 sha256 填进来；空串表示跳过校验。 */
     const val EXPECTED_SHA256 = ""
 
-    private const val MAX_ATTEMPTS = 8
+    /** runtime.tar.gz 的精确字节数，用来判断下载是否完整。 */
+    private const val EXPECTED_SIZE = 290950056L
+
+    /** 直连 + 几个 GitHub 反向代理（国内网络直连 GitHub release 经常断流）。 */
+    private val MIRRORS =
+        listOf(
+            "https://gh-proxy.com/" + RUNTIME_URL,
+            "https://ghproxy.net/" + RUNTIME_URL,
+            RUNTIME_URL,
+            "https://ghfast.top/" + RUNTIME_URL,
+            "https://github.moeyy.xyz/" + RUNTIME_URL,
+        )
 
     @Volatile
     var progress: Int = 0
+        private set
+
+    @Volatile
+    var status: String = ""
         private set
 
     @Volatile
@@ -32,6 +47,7 @@ object RuntimeInstaller {
     fun install(context: Context): Boolean {
         running = true
         progress = 0
+        status = ""
         error = null
         val runtime = LocalBackend.runtimeDir(context)
         try {
@@ -40,7 +56,13 @@ object RuntimeInstaller {
             }
             val tar = File(context.filesDir, "runtime.tar.gz")
             LocalBackend.log(context, "install: download start, existing=" + tar.length())
-            download(context, RUNTIME_URL, tar)
+            download(context, tar)
+            if (tar.length() != EXPECTED_SIZE) {
+                error = "下载不完整（" + tar.length() + "/" + EXPECTED_SIZE + "），请重试"
+                LocalBackend.log(context, "install: " + error)
+                running = false
+                return false
+            }
             LocalBackend.log(context, "install: download done, size=" + tar.length())
             if (EXPECTED_SHA256.isNotEmpty()) {
                 val sum = LocalBackend.runSuString(context, "sha256sum '" + tar.absolutePath + "'")
@@ -50,6 +72,7 @@ object RuntimeInstaller {
                     return false
                 }
             }
+            status = "解压中…"
             val command = "tar -xzf '" + tar.absolutePath + "' -C '" + runtime.absolutePath + "'"
             val code = LocalBackend.runSu(context, command)
             if (code != 0) {
@@ -65,6 +88,7 @@ object RuntimeInstaller {
                 return false
             }
             progress = 100
+            status = ""
             LocalBackend.log(context, "install: done")
             running = false
             return true
@@ -78,26 +102,27 @@ object RuntimeInstaller {
 
     private fun download(
         context: Context,
-        url: String,
         dest: File,
     ) {
-        var attempt = 0
-        while (true) {
-            attempt++
-            try {
-                downloadOnce(url, dest)
-                return
-            } catch (e: Exception) {
-                LocalBackend.log(
-                    context,
-                    "download attempt " + attempt + " failed at " + dest.length() + "B: " + e,
-                )
-                if (attempt >= MAX_ATTEMPTS) {
-                    throw e
+        var lastError: Exception? = null
+        for (round in 1..2) {
+            for ((index, url) in MIRRORS.withIndex()) {
+                try {
+                    status = "线路 " + (index + 1) + "/" + MIRRORS.size + " · 第 " + round + " 轮"
+                    downloadOnce(url, dest)
+                    return
+                } catch (e: Exception) {
+                    lastError = e
+                    LocalBackend.log(
+                        context,
+                        "mirror " + (index + 1) + " round " + round +
+                            " failed at " + dest.length() + "B: " + e,
+                    )
                 }
-                Thread.sleep(2000)
             }
+            Thread.sleep(1500)
         }
+        throw lastError ?: IOException("download failed")
     }
 
     private fun downloadOnce(
@@ -108,6 +133,7 @@ object RuntimeInstaller {
         val connection = URL(url).openConnection() as HttpURLConnection
         connection.connectTimeout = 15000
         connection.readTimeout = 30000
+        connection.setRequestProperty("User-Agent", "Mozilla/5.0 HermesMobile")
         if (downloaded > 0) {
             connection.setRequestProperty("Range", "bytes=" + downloaded + "-")
         }
