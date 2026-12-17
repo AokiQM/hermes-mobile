@@ -1,27 +1,38 @@
 package com.m57.hermescontrol.ui.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.backend.ConfigAssistant
 import com.m57.hermescontrol.backend.LocalBackend
@@ -42,12 +53,15 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
     var providers by remember { mutableStateOf(ConfigAssistant.loadProviders(context)) }
     var activeId by remember { mutableStateOf(ConfigAssistant.activeId(context)) }
     var message by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
     var installing by remember { mutableStateOf(false) }
+    var testingId by remember { mutableStateOf("") }
     var editName by remember { mutableStateOf("") }
     var editBase by remember { mutableStateOf("") }
     var editKey by remember { mutableStateOf("") }
     var editModel by remember { mutableStateOf("") }
     var updateVersion by remember { mutableStateOf("") }
+    val status = LocalHermesStatusColors.current
 
     HermesScaffold(
         title = { Text("本地后端") },
@@ -55,58 +69,77 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
         drawerGesturesEnabled = false,
     ) {
         Column(
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            modifier =
+                Modifier.fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             SectionCard {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("后端状态", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        text = stateLabel(state),
-                        color = stateColor(state),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
+                    StatusBadge(text = stateLabel(state), color = stateColor(state))
                 }
                 Text(
-                    text = message,
+                    text = "地址 " + LocalBackend.BASE_URL,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (message.isNotBlank()) {
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = {
                             scope.launch {
+                                busy = true
                                 withContext(Dispatchers.IO) {
                                     LocalBackend.refreshState(context)
                                 }
                                 state = LocalBackend.state
+                                busy = false
                             }
                         },
+                        enabled = !busy,
                     ) { Text("刷新") }
                     Button(
                         onClick = {
                             scope.launch {
+                                busy = true
+                                message = "正在启动…"
                                 withContext(Dispatchers.IO) {
                                     val code = LocalBackend.start(context)
                                     state = LocalBackend.state
-                                    message = "start rc=$code"
+                                    message = if (code == 0) "后端已启动" else "启动失败（rc=" + code + "）"
                                 }
+                                state = LocalBackend.state
+                                busy = false
                             }
                         },
+                        enabled = !busy && state != LocalBackend.State.RUNNING,
                     ) { Text("启动") }
                     OutlinedButton(
                         onClick = {
                             scope.launch {
+                                busy = true
                                 withContext(Dispatchers.IO) {
                                     val code = LocalBackend.stop(context)
                                     state = LocalBackend.state
-                                    message = "stop rc=$code"
+                                    message = if (code == 0) "后端已停止" else "停止失败（rc=" + code + "）"
                                 }
+                                state = LocalBackend.state
+                                busy = false
                             }
                         },
+                        enabled = !busy && state == LocalBackend.State.RUNNING,
                     ) { Text("停止") }
                 }
             }
@@ -117,9 +150,10 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                     text = if (installing) {
                         "下载中 " + RuntimeInstaller.progress + "%"
                     } else {
-                        "进度 " + RuntimeInstaller.progress + "%"
+                        "首次使用需要下载运行时（含 Python 与 Hermes）"
                     },
                     style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Button(
                     onClick = {
@@ -128,7 +162,8 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                             scope.launch {
                                 withContext(Dispatchers.IO) {
                                     val ok = RuntimeInstaller.install(context)
-                                    message = "runtime installed=$ok err=" + RuntimeInstaller.error
+                                    val err = RuntimeInstaller.error
+                                    message = if (ok) "运行时安装完成" else "安装失败：" + err
                                     LocalBackend.refreshState(context)
                                 }
                                 state = LocalBackend.state
@@ -136,75 +171,113 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                             }
                         }
                     },
-                ) { Text(if (installing) "安装中..." else "下载并安装运行时") }
+                    enabled = !installing,
+                ) { Text(if (installing) "安装中…" else "下载并安装运行时") }
             }
 
             SectionCard {
                 Text("模型与供应商", style = MaterialTheme.typography.titleMedium)
+                if (providers.isEmpty()) {
+                    Text(
+                        text = "还没有供应商，在下面填写一个中转站或官方 API 即可。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 providers.forEach { provider ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
+                    val isActive = provider.id == activeId
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = provider.name,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            if (isActive) StatusBadge(text = "当前", color = status.success)
+                        }
                         Text(
-                            text =
-                                provider.name + " [" + provider.model + "]" +
-                                    if (provider.id == activeId) " *" else "",
+                            text = provider.baseUrl + " · " + provider.model,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            OutlinedButton(
+                            if (!isActive) {
+                                TextButton(
+                                    onClick = {
+                                        ConfigAssistant.setActive(context, provider.id)
+                                        activeId = provider.id
+                                        ConfigAssistant.applyActive(context)
+                                        message = "当前供应商：" + provider.name
+                                    },
+                                ) { Text("设为当前") }
+                            }
+                            TextButton(
                                 onClick = {
-                                    ConfigAssistant.setActive(context, provider.id)
-                                    activeId = provider.id
-                                    ConfigAssistant.applyActive(context)
-                                    message = "active=" + provider.name
-                                },
-                            ) { Text("设为当前") }
-                            OutlinedButton(
-                                onClick = {
-                                    scope.launch {
-                                        val ok =
-                                            withContext(Dispatchers.IO) {
-                                                ConfigAssistant.testConnection(provider)
-                                            }
-                                        message = provider.name + " test=" + ok
+                                    if (testingId.isEmpty()) {
+                                        testingId = provider.id
+                                        scope.launch {
+                                            val ok =
+                                                withContext(Dispatchers.IO) {
+                                                    ConfigAssistant.testConnection(provider)
+                                                }
+                                            val tip = if (ok) " 连通性正常" else " 连接失败，检查 BaseURL / Key"
+                                            message = provider.name + tip
+                                            testingId = ""
+                                        }
                                     }
                                 },
-                            ) { Text("测试") }
-                            OutlinedButton(
+                                enabled = testingId.isEmpty(),
+                            ) { Text(if (testingId == provider.id) "测试中…" else "测试") }
+                            TextButton(
                                 onClick = {
                                     val next = providers.filter { it.id != provider.id }.toMutableList()
                                     providers = next
                                     ConfigAssistant.saveProviders(context, next)
-                                    message = "deleted " + provider.name
+                                    if (activeId == provider.id) {
+                                        activeId = null
+                                    }
+                                    message = "已删除 " + provider.name
                                 },
                             ) { Text("删除") }
                         }
                     }
+                    HorizontalDivider()
                 }
 
                 OutlinedTextField(
                     value = editName,
                     onValueChange = { editName = it },
                     label = { Text("名称") },
+                    placeholder = { Text("例如：官方 / 某中转站") },
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = editBase,
                     onValueChange = { editBase = it },
                     label = { Text("Base URL") },
+                    placeholder = { Text("https://api.example.com/v1") },
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = editKey,
                     onValueChange = { editKey = it },
                     label = { Text("API Key") },
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     value = editModel,
                     onValueChange = { editModel = it },
                     label = { Text("模型") },
+                    placeholder = { Text("例如：gpt-4o-mini") },
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Button(
@@ -213,20 +286,27 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                             val provider =
                                 Provider(
                                     id = "p" + System.currentTimeMillis(),
-                                    name = editName,
-                                    baseUrl = editBase,
-                                    apiKey = editKey,
-                                    model = editModel,
+                                    name = editName.trim(),
+                                    baseUrl = editBase.trim(),
+                                    apiKey = editKey.trim(),
+                                    model = editModel.trim(),
                                 )
                             val next = providers.toMutableList()
                             next.add(provider)
                             providers = next
                             ConfigAssistant.saveProviders(context, next)
+                            if (activeId == null) {
+                                activeId = provider.id
+                                ConfigAssistant.setActive(context, provider.id)
+                                ConfigAssistant.applyActive(context)
+                            }
                             editName = ""
                             editBase = ""
                             editKey = ""
                             editModel = ""
-                            message = "saved provider"
+                            message = "已保存供应商 " + provider.name
+                        } else {
+                            message = "名称和 Base URL 不能为空"
                         }
                     },
                 ) { Text("保存供应商") }
@@ -234,10 +314,16 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
 
             SectionCard {
                 Text("Hermes 版本更新", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = "留空 = main 分支最新；填 tag 或分支名可锁定版本",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 OutlinedTextField(
                     value = updateVersion,
                     onValueChange = { updateVersion = it },
-                    label = { Text("版本/tag（留空 = main）") },
+                    label = { Text("版本 / tag") },
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Button(
@@ -248,7 +334,7 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                                 val script = LocalBackend.scriptFile(context, "update.sh")
                                 val out =
                                     LocalBackend.runSuString(
-                                        "sh '" + script.absolutePath + "' '" + updateVersion + "'",
+                                        "sh '" + script.absolutePath + "' '" + updateVersion.trim() + "'",
                                     )
                                 message = out.takeLast(200)
                             }
@@ -256,6 +342,27 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                     },
                 ) { Text("更新 Hermes") }
             }
+        }
+    }
+}
+
+@Composable
+private fun StatusBadge(
+    text: String,
+    color: Color,
+) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = color.copy(alpha = 0.14f),
+        contentColor = color,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(modifier = Modifier.size(8.dp).background(color, CircleShape))
+            Text(text = text, style = MaterialTheme.typography.labelMedium)
         }
     }
 }
