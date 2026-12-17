@@ -1,11 +1,15 @@
 #!/system/bin/sh
 D=$(cd "$(dirname "$0")/.." && pwd)
 R="$D/runtime"
+RFS="$R/rootfs"
 H="$D/hermes_home"
+[ -x "$RFS/bin/sh" ] || { echo "runtime missing"; exit 2; }
 [ -d "$H" ] || mkdir -p "$H"
-[ -x "$R/proot" ] || { echo "runtime missing"; exit 2; }
-export HERMES_HOME="$H"
+mkdir -p "$RFS/root/.hermes"
+mount --bind "$H" "$RFS/root/.hermes" 2>/dev/null
+mount -t proc proc "$RFS/proc" 2>/dev/null
+mount -t sysfs sys "$RFS/sys" 2>/dev/null
+mount --bind /dev "$RFS/dev" 2>/dev/null
 export HERMES_DASHBOARD_SESSION_TOKEN=$(cat "$D/token" 2>/dev/null)
 if [ -f "$D/hermes.env" ]; then set -a; . "$D/hermes.env"; set +a; fi
-"$R/proot" -0 -r "$R/rootfs" -b /proc -b /dev -b /sys -b "$H:/root/.hermes" -w /root \
-  /bin/sh -c 'export HERMES_HOME=/root/.hermes; /opt/venv/bin/hermes gateway run >/tmp/gw.log 2>&1 & sleep 2; exec /opt/venv/bin/hermes serve --host 127.0.0.1 --port 9120'
+exec chroot "$RFS" /bin/sh -c 'export HERMES_HOME=/root/.hermes; /opt/venv/bin/hermes gateway run >/tmp/gw.log 2>&1 & sleep 2; exec /opt/venv/bin/hermes serve --host 127.0.0.1 --port 9120'

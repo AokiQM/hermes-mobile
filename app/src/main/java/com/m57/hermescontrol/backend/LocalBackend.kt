@@ -50,7 +50,7 @@ object LocalBackend {
 
     fun isRuntimeInstalled(context: Context): Boolean {
         val runtime = runtimeDir(context)
-        return File(runtime, "proot").exists() && File(runtime, "rootfs").exists()
+        return File(runtime, "rootfs/bin/sh").exists()
     }
 
     fun isHttpOk(url: String, token: String): Boolean =
