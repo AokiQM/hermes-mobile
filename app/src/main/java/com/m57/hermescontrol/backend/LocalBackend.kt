@@ -95,7 +95,14 @@ object LocalBackend {
         val script = scriptFile(context, "boot.sh")
         val command = "nohup sh '" + script.absolutePath + "' >/dev/null 2>&1 &"
         val code = runSu(command)
-        Thread.sleep(1500)
+        var waited = 0
+        while (waited < 30000) {
+            Thread.sleep(1000)
+            waited += 1000
+            if (isHttpOk(BASE_URL + "/api/status")) {
+                break
+            }
+        }
         refreshState(context)
         return code
     }
