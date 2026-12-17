@@ -13,14 +13,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +36,9 @@ import com.m57.hermescontrol.backend.LocalBackend
 import com.m57.hermescontrol.backend.Provider
 import com.m57.hermescontrol.backend.RuntimeInstaller
 import com.m57.hermescontrol.theme.LocalHermesStatusColors
+import com.m57.hermescontrol.ui.common.ExpressiveButton
+import com.m57.hermescontrol.ui.common.ExpressiveOutlinedButton
+import com.m57.hermescontrol.ui.common.ExpressiveTextButton
 import com.m57.hermescontrol.ui.common.HermesScaffold
 import com.m57.hermescontrol.ui.common.NavIcon
 import kotlinx.coroutines.Dispatchers
@@ -98,7 +98,7 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
+                    ExpressiveButton(
                         onClick = {
                             scope.launch {
                                 busy = true
@@ -111,7 +111,7 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                         },
                         enabled = !busy,
                     ) { Text("刷新") }
-                    Button(
+                    ExpressiveButton(
                         onClick = {
                             scope.launch {
                                 busy = true
@@ -127,7 +127,7 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                         },
                         enabled = !busy && state != LocalBackend.State.RUNNING,
                     ) { Text("启动") }
-                    OutlinedButton(
+                    ExpressiveOutlinedButton(
                         onClick = {
                             scope.launch {
                                 busy = true
@@ -157,7 +157,7 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Button(
+                ExpressiveButton(
                     onClick = {
                         if (!installing) {
                             installing = true
@@ -209,7 +209,7 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             if (!isActive) {
-                                TextButton(
+                                ExpressiveTextButton(
                                     onClick = {
                                         ConfigAssistant.setActive(context, provider.id)
                                         activeId = provider.id
@@ -218,7 +218,7 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                                     },
                                 ) { Text("设为当前") }
                             }
-                            TextButton(
+                            ExpressiveTextButton(
                                 onClick = {
                                     if (testingId.isEmpty()) {
                                         testingId = provider.id
@@ -235,7 +235,7 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                                 },
                                 enabled = testingId.isEmpty(),
                             ) { Text(if (testingId == provider.id) "测试中…" else "测试") }
-                            TextButton(
+                            ExpressiveTextButton(
                                 onClick = {
                                     val next = providers.filter { it.id != provider.id }.toMutableList()
                                     providers = next
@@ -282,7 +282,7 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Button(
+                ExpressiveButton(
                     onClick = {
                         if (editName.isNotBlank() && editBase.isNotBlank()) {
                             val provider =
@@ -328,7 +328,7 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Button(
+                ExpressiveButton(
                     onClick = {
                         scope.launch {
                             withContext(Dispatchers.IO) {
