@@ -8,7 +8,6 @@ import java.net.URL
 /** 本地 Hermes 后端的运行时状态与启停控制。 */
 object LocalBackend {
     const val PORT = 9120
-    const val TOKEN = "hermes-nono-2026"
     const val BASE_URL = "http://127.0.0.1:9120"
 
     enum class State {
@@ -23,6 +22,26 @@ object LocalBackend {
     var state: State = State.STOPPED
         private set
 
+    private const val PREF = "backend_console"
+    private const val TOKEN_KEY = "session_token"
+
+    fun token(context: Context): String {
+        val prefs = context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+        val existing = prefs.getString(TOKEN_KEY, null)
+        if (!existing.isNullOrBlank()) {
+            return existing
+        }
+        val bytes = ByteArray(24)
+        java.security.SecureRandom().nextBytes(bytes)
+        val generated =
+            android.util.Base64.encodeToString(
+                bytes,
+                android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING,
+            )
+        prefs.edit().putString(TOKEN_KEY, generated).apply()
+        return generated
+    }
+
     fun runtimeDir(context: Context): File = File(context.filesDir, "runtime")
 
     fun homeDir(context: Context): File = File(context.filesDir, "hermes_home")
@@ -34,12 +53,12 @@ object LocalBackend {
         return File(runtime, "proot").exists() && File(runtime, "rootfs").exists()
     }
 
-    fun isHttpOk(url: String): Boolean =
+    fun isHttpOk(url: String, token: String): Boolean =
         try {
             val connection = URL(url).openConnection() as HttpURLConnection
             connection.connectTimeout = 1500
             connection.readTimeout = 1500
-            connection.setRequestProperty("Authorization", "Bearer " + TOKEN)
+            connection.setRequestProperty("Authorization", "Bearer " + token)
             connection.responseCode == 200
         } catch (e: Exception) {
             false
@@ -49,7 +68,7 @@ object LocalBackend {
         state =
             when {
                 !isRuntimeInstalled(context) -> State.NOT_INSTALLED
-                isHttpOk(BASE_URL + "/api/status") -> State.RUNNING
+                isHttpOk(BASE_URL + "/api/status", token(context)) -> State.RUNNING
                 else -> State.STOPPED
             }
     }
@@ -64,6 +83,7 @@ object LocalBackend {
         if (!bin.exists()) {
             bin.mkdirs()
         }
+        File(context.filesDir, "token").writeText(token(context))
         for (name in listOf("boot.sh", "stop.sh", "update.sh")) {
             val source = context.assets.open("backend/" + name)
             val text =
@@ -86,6 +106,16 @@ object LocalBackend {
             -1
         }
 
+    fun runSuString(command: String): String =
+        try {
+            val process = ProcessBuilder("su", "-c", command).redirectErrorStream(true).start()
+            val out = process.inputStream.bufferedReader().readText()
+            process.waitFor()
+            out.trim()
+        } catch (e: Exception) {
+            ""
+        }
+
     fun start(context: Context): Int {
         ensureScripts(context)
         if (!isRuntimeInstalled(context)) {
@@ -99,7 +129,7 @@ object LocalBackend {
         while (waited < 30000) {
             Thread.sleep(1000)
             waited += 1000
-            if (isHttpOk(BASE_URL + "/api/status")) {
+            if (isHttpOk(BASE_URL + "/api/status", token(context))) {
                 break
             }
         }

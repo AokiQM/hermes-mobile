@@ -147,6 +147,14 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                                     }
                                 },
                             ) { Text("测试") }
+                            OutlinedButton(
+                                onClick = {
+                                    val next = providers.filter { it.id != provider.id }.toMutableList()
+                                    providers = next
+                                    ConfigAssistant.saveProviders(context, next)
+                                    message = "deleted " + provider.name
+                                },
+                            ) { Text("删除") }
                         }
                     }
                 }
@@ -198,6 +206,31 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                         }
                     },
                 ) { Text("保存供应商") }
+            }
+
+            SectionCard {
+                Text("Hermes 版本更新", style = MaterialTheme.typography.titleMedium)
+                var updateVersion by remember { mutableStateOf("") }
+                OutlinedTextField(
+                    value = updateVersion,
+                    onValueChange = { updateVersion = it },
+                    label = { Text("版本/tag（留空 = main）") },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Button(
+                    onClick = {
+                        scope.launch {
+                            withContext(Dispatchers.IO) {
+                                LocalBackend.ensureScripts(context)
+                                val script = LocalBackend.scriptFile(context, "update.sh")
+                                val out = LocalBackend.runSuString(
+                                    "sh '" + script.absolutePath + "' '" + updateVersion + "'",
+                                )
+                                message = out.takeLast(200)
+                            }
+                        }
+                    },
+                ) { Text("更新 Hermes") }
             }
         }
     }

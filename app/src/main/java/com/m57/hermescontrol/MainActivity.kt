@@ -203,7 +203,7 @@ class MainActivity : ComponentActivity() {
                                     remember {
                                         if (AuthManager.getToken().isNullOrBlank()) {
                                             AuthManager.setBaseUrl(LocalBackend.BASE_URL)
-                                            AuthManager.setToken(LocalBackend.TOKEN)
+                                            AuthManager.setToken(LocalBackend.token(this@MainActivity))
                                         }
                                         AuthManager.getToken()
                                     }
