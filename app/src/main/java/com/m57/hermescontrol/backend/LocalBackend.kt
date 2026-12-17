@@ -53,7 +53,10 @@ object LocalBackend {
         return File(runtime, "rootfs/bin/sh").exists()
     }
 
-    fun isHttpOk(url: String, token: String): Boolean =
+    fun isHttpOk(
+        url: String,
+        token: String,
+    ): Boolean =
         try {
             val connection = URL(url).openConnection() as HttpURLConnection
             connection.connectTimeout = 1500

@@ -70,7 +70,8 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
     ) {
         Column(
             modifier =
-                Modifier.fillMaxSize()
+                Modifier
+                    .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -147,11 +148,12 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
             SectionCard {
                 Text("运行时", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    text = if (installing) {
-                        "下载中 " + RuntimeInstaller.progress + "%"
-                    } else {
-                        "首次使用需要下载运行时（含 Python 与 Hermes）"
-                    },
+                    text =
+                        if (installing) {
+                            "下载中 " + RuntimeInstaller.progress + "%"
+                        } else {
+                            "首次使用需要下载运行时（含 Python 与 Hermes）"
+                        },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
