@@ -40,6 +40,7 @@ import com.m57.hermescontrol.backend.LocalBackend
 import com.m57.hermescontrol.backend.RuntimeInstaller
 import com.m57.hermescontrol.theme.LocalHermesStatusColors
 import com.m57.hermescontrol.ui.common.ExpressiveButton
+import com.m57.hermescontrol.ui.common.ExpressiveLinearProgressIndicator
 import com.m57.hermescontrol.ui.common.ExpressiveOutlinedButton
 import com.m57.hermescontrol.ui.common.ExpressiveTextButton
 import com.m57.hermescontrol.ui.common.HermesScaffold
@@ -67,6 +68,11 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
     var loadingVersions by remember { mutableStateOf(false) }
     var logText by remember { mutableStateOf("") }
     var progress by remember { mutableStateOf(0) }
+    var dlDownloaded by remember { mutableStateOf(0L) }
+    var dlTotal by remember { mutableStateOf(0L) }
+    var dlSpeed by remember { mutableStateOf(0L) }
+    var dlStatus by remember { mutableStateOf("") }
+    var hasBackup by remember { mutableStateOf(RuntimeInstaller.hasBackup(context)) }
 
     LaunchedEffect(state, message) {
         logText = withContext(Dispatchers.IO) { LocalBackend.readLog(context) }
@@ -79,7 +85,11 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
     LaunchedEffect(installing) {
         while (installing) {
             progress = RuntimeInstaller.progress
-            delay(500)
+            dlDownloaded = RuntimeInstaller.downloadedBytes
+            dlTotal = RuntimeInstaller.totalBytes
+            dlSpeed = RuntimeInstaller.speedBytesPerSec
+            dlStatus = RuntimeInstaller.status
+            delay(400)
         }
     }
 
@@ -172,35 +182,94 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
 
             SectionCard {
                 Text("运行时", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    text =
-                        if (installing) {
-                            "下载中 " + progress + "% · " + RuntimeInstaller.status
-                        } else {
-                            "首次使用需要下载运行时（含 Python 与 Hermes）"
-                        },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                ExpressiveButton(
-                    onClick = {
-                        if (!installing) {
-                            installing = true
-                            progress = 0
-                            scope.launch {
-                                withContext(Dispatchers.IO) {
-                                    val ok = RuntimeInstaller.install(context)
-                                    val err = RuntimeInstaller.error
-                                    message = if (ok) "运行时安装完成" else "安装失败：" + err
-                                    LocalBackend.refreshState(context)
+                if (installing) {
+                    ExpressiveLinearProgressIndicator(
+                        progress = { progress / 100f },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        text =
+                            progress.toString() + "% · " + formatMb(dlDownloaded) +
+                                " / " + formatMb(if (dlTotal > 0) dlTotal else 1L) +
+                                if (dlSpeed > 0) " · " + formatMb(dlSpeed) + "/s" else "",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    if (dlStatus.isNotBlank()) {
+                        Text(
+                            text = dlStatus,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    Text(
+                        text =
+                            when {
+                                RuntimeInstaller.error != null -> {
+                                    "上次未完成：" + RuntimeInstaller.error
                                 }
-                                state = LocalBackend.state
-                                installing = false
+
+                                hasBackup -> {
+                                    "已有本地备份，重装无需再下载"
+                                }
+
+                                else -> {
+                                    "首次使用需要下载运行时（含 Python 与 Hermes），约 291 MB"
+                                }
+                            },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ExpressiveButton(
+                        onClick = {
+                            if (!installing) {
+                                installing = true
+                                progress = 0
+                                scope.launch {
+                                    withContext(Dispatchers.IO) {
+                                        val ok = RuntimeInstaller.install(context)
+                                        val err = RuntimeInstaller.error
+                                        message =
+                                            when {
+                                                ok -> "运行时安装完成"
+                                                err == null -> "安装失败"
+                                                else -> "安装失败：" + err
+                                            }
+                                        LocalBackend.refreshState(context)
+                                    }
+                                    hasBackup = RuntimeInstaller.hasBackup(context)
+                                    state = LocalBackend.state
+                                    installing = false
+                                }
                             }
-                        }
-                    },
-                    enabled = !installing,
-                ) { Text(if (installing) "安装中…" else "下载并安装运行时") }
+                        },
+                        enabled = !installing,
+                    ) {
+                        Text(
+                            if (installing) {
+                                "安装中…"
+                            } else if (RuntimeInstaller.error != null) {
+                                "重试下载"
+                            } else {
+                                "下载并安装运行时"
+                            },
+                        )
+                    }
+                    if (installing) {
+                        ExpressiveOutlinedButton(
+                            onClick = { RuntimeInstaller.cancel() },
+                        ) { Text("取消") }
+                    }
+                }
+                if (hasBackup) {
+                    Text(
+                        text = "备份：" + RuntimeInstaller.backupFile(context).absolutePath,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
 
             ProvidersCard(onMessage = { message = it })
@@ -452,4 +521,9 @@ private fun stateColor(state: LocalBackend.State): Color {
         LocalBackend.State.STARTING -> status.warning
         else -> status.neutral
     }
+}
+
+private fun formatMb(bytes: Long): String {
+    val mb = bytes / (1024.0 * 1024.0)
+    return "%.1f".format(mb) + " MB"
 }

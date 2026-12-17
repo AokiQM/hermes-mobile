@@ -33,7 +33,23 @@ object RuntimeInstaller {
         private set
 
     @Volatile
+    var downloadedBytes: Long = 0
+        private set
+
+    @Volatile
+    var totalBytes: Long = 0
+        private set
+
+    @Volatile
+    var speedBytesPerSec: Long = 0
+        private set
+
+    @Volatile
     var status: String = ""
+        private set
+
+    @Volatile
+    var attempt: Int = 0
         private set
 
     @Volatile
@@ -44,26 +60,67 @@ object RuntimeInstaller {
     var running: Boolean = false
         private set
 
+    @Volatile
+    private var cancelRequested: Boolean = false
+
+    fun backupFile(context: Context): File {
+        val dir = context.getExternalFilesDir(null) ?: context.filesDir
+        return File(dir, "hermes/runtime.tar.gz")
+    }
+
+    fun hasBackup(context: Context): Boolean {
+        val backup = backupFile(context)
+        return backup.exists() && backup.length() == EXPECTED_SIZE
+    }
+
+    fun cancel() {
+        cancelRequested = true
+    }
+
     fun install(context: Context): Boolean {
         running = true
-        progress = 0
-        status = ""
+        cancelRequested = false
         error = null
+        progress = 0
+        downloadedBytes = 0
+        speedBytesPerSec = 0
+        attempt = 0
+        totalBytes = EXPECTED_SIZE
         val runtime = LocalBackend.runtimeDir(context)
         try {
             if (!runtime.exists()) {
                 runtime.mkdirs()
             }
             val tar = File(context.filesDir, "runtime.tar.gz")
-            LocalBackend.log(context, "install: download start, existing=" + tar.length())
-            download(context, tar)
-            if (tar.length() != EXPECTED_SIZE) {
-                error = "下载不完整（" + tar.length() + "/" + EXPECTED_SIZE + "），请重试"
-                LocalBackend.log(context, "install: " + error)
-                running = false
-                return false
+            val backup = backupFile(context)
+            if (tar.length() != EXPECTED_SIZE && backup.exists() && backup.length() == EXPECTED_SIZE) {
+                status = "从备份恢复…"
+                LocalBackend.log(context, "install: restore from backup")
+                tar.delete()
+                copyFile(backup, tar)
             }
-            LocalBackend.log(context, "install: download done, size=" + tar.length())
+            if (tar.length() != EXPECTED_SIZE) {
+                LocalBackend.log(context, "install: download start, existing=" + tar.length())
+                download(context, tar)
+                if (cancelRequested) {
+                    error = "已取消下载"
+                    running = false
+                    return false
+                }
+                if (tar.length() != EXPECTED_SIZE) {
+                    error = "下载不完整（" + tar.length() + "/" + EXPECTED_SIZE + "），请重试"
+                    LocalBackend.log(context, "install: " + error)
+                    running = false
+                    return false
+                }
+                LocalBackend.log(context, "install: download done, size=" + tar.length())
+                status = "保存备份…"
+                try {
+                    saveBackup(tar, backup)
+                } catch (e: Exception) {
+                    LocalBackend.log(context, "install: backup failed: " + e)
+                }
+            }
             if (EXPECTED_SHA256.isNotEmpty()) {
                 val sum = LocalBackend.runSuString(context, "sha256sum '" + tar.absolutePath + "'")
                 if (!sum.startsWith(EXPECTED_SHA256)) {
@@ -105,13 +162,21 @@ object RuntimeInstaller {
         dest: File,
     ) {
         var lastError: Exception? = null
-        for (round in 1..2) {
+        for (round in 1..3) {
             for ((index, url) in MIRRORS.withIndex()) {
+                if (cancelRequested) {
+                    return
+                }
+                attempt++
                 try {
                     status = "线路 " + (index + 1) + "/" + MIRRORS.size + " · 第 " + round + " 轮"
+                    LocalBackend.log(context, "download: " + status)
                     downloadOnce(url, dest)
                     return
                 } catch (e: Exception) {
+                    if (cancelRequested) {
+                        return
+                    }
                     lastError = e
                     LocalBackend.log(
                         context,
@@ -130,9 +195,13 @@ object RuntimeInstaller {
         dest: File,
     ) {
         var downloaded = if (dest.exists()) dest.length() else 0L
+        if (downloaded > EXPECTED_SIZE) {
+            dest.delete()
+            downloaded = 0
+        }
         val connection = URL(url).openConnection() as HttpURLConnection
         connection.connectTimeout = 15000
-        connection.readTimeout = 30000
+        connection.readTimeout = 20000
         connection.setRequestProperty("User-Agent", "Mozilla/5.0 HermesMobile")
         if (downloaded > 0) {
             connection.setRequestProperty("Range", "bytes=" + downloaded + "-")
@@ -146,10 +215,68 @@ object RuntimeInstaller {
         } else if (code != HttpURLConnection.HTTP_PARTIAL) {
             throw IOException("http " + code)
         }
-        val contentLength = connection.contentLengthLong
-        val total = if (contentLength > 0) contentLength + downloaded else -1L
+        val total = EXPECTED_SIZE
+        totalBytes = total
+        downloadedBytes = downloaded
+        progress = (downloaded * 100 / total).toInt().coerceIn(0, 100)
         connection.inputStream.use { input ->
             FileOutputStream(dest, downloaded > 0).use { output ->
+                val buffer = ByteArray(64 * 1024)
+                var lastSample = System.currentTimeMillis()
+                var lastBytes = downloaded
+                while (true) {
+                    if (cancelRequested) {
+                        throw IOException("cancelled")
+                    }
+                    val read = input.read(buffer)
+                    if (read < 0) {
+                        break
+                    }
+                    output.write(buffer, 0, read)
+                    downloaded += read
+                    downloadedBytes = downloaded
+                    progress = (downloaded * 100 / total).toInt().coerceIn(0, 100)
+                    val now = System.currentTimeMillis()
+                    if (now - lastSample >= 500) {
+                        val delta = downloaded - lastBytes
+                        speedBytesPerSec = delta * 1000 / (now - lastSample)
+                        lastSample = now
+                        lastBytes = downloaded
+                    }
+                }
+            }
+        }
+        if (downloaded < total) {
+            throw IOException("short read " + downloaded + "/" + total)
+        }
+    }
+
+    private fun saveBackup(
+        source: File,
+        backup: File,
+    ) {
+        backup.parentFile?.mkdirs()
+        val tmp = File(backup.parentFile, backup.name + ".tmp")
+        copyFile(source, tmp)
+        if (tmp.length() != EXPECTED_SIZE) {
+            tmp.delete()
+            throw IOException("backup size mismatch")
+        }
+        if (backup.exists()) {
+            backup.delete()
+        }
+        if (!tmp.renameTo(backup)) {
+            copyFile(tmp, backup)
+            tmp.delete()
+        }
+    }
+
+    private fun copyFile(
+        source: File,
+        dest: File,
+    ) {
+        source.inputStream().use { input ->
+            FileOutputStream(dest, false).use { output ->
                 val buffer = ByteArray(64 * 1024)
                 while (true) {
                     val read = input.read(buffer)
@@ -157,15 +284,8 @@ object RuntimeInstaller {
                         break
                     }
                     output.write(buffer, 0, read)
-                    downloaded += read
-                    if (total > 0) {
-                        progress = (downloaded * 100 / total).toInt().coerceAtMost(100)
-                    }
                 }
             }
-        }
-        if (total > 0 && downloaded < total) {
-            throw IOException("short read " + downloaded + "/" + total)
         }
     }
 
