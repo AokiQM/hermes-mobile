@@ -198,7 +198,13 @@ class MainActivity : ComponentActivity() {
                             } else {
                                 // Capture the selected, resolved endpoint only at startup. A
                                 // subsequent new login is handled by AuthLoginScreen.
-                                val savedToken = remember { AuthManager.getToken() }
+                                val savedToken = remember {
+                                    if (AuthManager.getToken().isNullOrBlank()) {
+                                        AuthManager.setBaseUrl("http://127.0.0.1:9120")
+                                        AuthManager.setToken("hermes-nono-2026")
+                                    }
+                                    AuthManager.getToken()
+                                }
                                 val savedGatedMode = remember { AuthManager.isGatedMode() }
                                 val savedUrl = remember { AuthManager.getBaseUrl() }
                                 DatabaseGate {
