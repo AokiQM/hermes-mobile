@@ -339,7 +339,7 @@ internal fun settingsSections(
                 label = "本地后端",
                 summary = "本地 Hermes 后端 / 模型供应商",
                 onClick = { NavigationController.navigateTo(SettingsLocalBackend) },
-            ),
+            ).takeUnless { profileLocked },
             SettingsRow(
                 icon = Icons.Filled.Shield,
                 label = stringResource(R.string.settings_sec_security),
