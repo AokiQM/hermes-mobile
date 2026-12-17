@@ -6,6 +6,7 @@ H="$D/hermes_home"
 [ -x "$RFS/bin/sh" ] || { echo "runtime missing"; exit 2; }
 [ -d "$H" ] || mkdir -p "$H"
 mkdir -p "$RFS/root/.hermes"
+printf 'nameserver 223.5.5.5\nnameserver 1.1.1.1\n' > "$RFS/etc/resolv.conf" 2>/dev/null
 mount --bind "$H" "$RFS/root/.hermes" 2>/dev/null
 mount -t proc proc "$RFS/proc" 2>/dev/null
 mount -t sysfs sys "$RFS/sys" 2>/dev/null
