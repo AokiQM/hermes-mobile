@@ -20,12 +20,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.backend.ConfigAssistant
 import com.m57.hermescontrol.backend.LocalBackend
 import com.m57.hermescontrol.backend.Provider
 import com.m57.hermescontrol.backend.RuntimeInstaller
+import com.m57.hermescontrol.theme.LocalHermesStatusColors
 import com.m57.hermescontrol.ui.common.HermesScaffold
 import com.m57.hermescontrol.ui.common.NavIcon
 import kotlinx.coroutines.Dispatchers
@@ -45,6 +47,7 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
     var editBase by remember { mutableStateOf("") }
     var editKey by remember { mutableStateOf("") }
     var editModel by remember { mutableStateOf("") }
+    var updateVersion by remember { mutableStateOf("") }
 
     HermesScaffold(
         title = { Text("本地后端") },
@@ -56,8 +59,22 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             SectionCard {
-                Text("状态：" + state.name, style = MaterialTheme.typography.titleMedium)
-                Text(message, style = MaterialTheme.typography.bodySmall)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("后端状态", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = stateLabel(state),
+                        color = stateColor(state),
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                }
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = {
@@ -96,7 +113,14 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
 
             SectionCard {
                 Text("运行时", style = MaterialTheme.typography.titleMedium)
-                Text("progress=" + RuntimeInstaller.progress, style = MaterialTheme.typography.bodySmall)
+                Text(
+                    text = if (installing) {
+                        "下载中 " + RuntimeInstaller.progress + "%"
+                    } else {
+                        "进度 " + RuntimeInstaller.progress + "%"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                )
                 Button(
                     onClick = {
                         if (!installing) {
@@ -210,7 +234,6 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
 
             SectionCard {
                 Text("Hermes 版本更新", style = MaterialTheme.typography.titleMedium)
-                var updateVersion by remember { mutableStateOf("") }
                 OutlinedTextField(
                     value = updateVersion,
                     onValueChange = { updateVersion = it },
@@ -223,9 +246,10 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                             withContext(Dispatchers.IO) {
                                 LocalBackend.ensureScripts(context)
                                 val script = LocalBackend.scriptFile(context, "update.sh")
-                                val out = LocalBackend.runSuString(
-                                    "sh '" + script.absolutePath + "' '" + updateVersion + "'",
-                                )
+                                val out =
+                                    LocalBackend.runSuString(
+                                        "sh '" + script.absolutePath + "' '" + updateVersion + "'",
+                                    )
                                 message = out.takeLast(200)
                             }
                         }
@@ -233,5 +257,25 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                 ) { Text("更新 Hermes") }
             }
         }
+    }
+}
+
+private fun stateLabel(state: LocalBackend.State): String =
+    when (state) {
+        LocalBackend.State.NOT_INSTALLED -> "未安装运行时"
+        LocalBackend.State.STOPPED -> "已停止"
+        LocalBackend.State.STARTING -> "启动中…"
+        LocalBackend.State.RUNNING -> "运行中"
+        LocalBackend.State.ERROR -> "出错"
+    }
+
+@Composable
+private fun stateColor(state: LocalBackend.State): Color {
+    val status = LocalHermesStatusColors.current
+    return when (state) {
+        LocalBackend.State.RUNNING -> status.success
+        LocalBackend.State.ERROR -> status.error
+        LocalBackend.State.STARTING -> status.warning
+        else -> status.neutral
     }
 }
