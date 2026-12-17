@@ -12,19 +12,24 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
-      - name: deps
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq qemu-user-static binfmt-support
+      - name: qemu
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
       - name: alpine
         run: |
           wget -q -O alpine.tar.gz https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/aarch64/alpine-minirootfs-3.21.0-aarch64.tar.gz
           mkdir -p runtime/rootfs
           sudo tar -xzf alpine.tar.gz -C runtime/rootfs
-          sudo cp /usr/bin/qemu-aarch64-static runtime/rootfs/usr/bin/
       - name: install
         run: |
+          sudo cp /etc/resolv.conf runtime/rootfs/etc/resolv.conf || true
+          sudo mount --bind /dev runtime/rootfs/dev
+          sudo mount -t proc proc runtime/rootfs/proc
+          sudo mount -t sysfs sys runtime/rootfs/sys
+          trap 'sudo umount -l runtime/rootfs/sys runtime/rootfs/proc runtime/rootfs/dev 2>/dev/null || true' EXIT
           sudo chroot runtime/rootfs /bin/sh -c '
+
             apk add --no-cache python3 py3-pip git bash uv curl || apk add --no-cache python3 py3-pip git bash curl
             if [ ! -x /usr/bin/uv ]; then pip3 install --break-system-packages uv || true; fi
             UV=$(command -v uv || echo /usr/bin/uv)
