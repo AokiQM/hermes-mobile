@@ -1,0 +1,158 @@
+package com.m57.hermescontrol.console
+
+import android.app.Activity
+import android.graphics.Color
+import android.graphics.Typeface
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * Hermes 后端控制台。
+ *
+ * 负责：配置模型/API Key、启动/停止本地 Hermes 后端、更新 Hermes 版本、查看状态与日志。
+ * 后端运行时（proot + rootfs + python + hermes）放在 filesDir/runtime 下，
+ * 控制台只调用 filesDir/bin 下的 boot.sh / stop.sh / update.sh。
+ */
+class BackendConsoleActivity : Activity() {
+
+    private val ui = Handler(Looper.getMainLooper())
+    private lateinit var logView: TextView
+    private lateinit var statusView: TextView
+    private lateinit var modelEdit: EditText
+    private lateinit var keyEdit: EditText
+    private lateinit var baseUrlEdit: EditText
+    private lateinit var versionEdit: EditText
+
+    private val base = "http://127.0.0.1:9120"
+    private val token = "hermes-nono-2026"
+
+    private fun log(s: String) {
+        ui.post { logView.append("\n$s"); logView.scrollTo(0, logView.layout?.height ?: 0) }
+    }
+
+    private fun sh(script: String, block: (Int, String) -> Unit) {
+        Thread {
+            try {
+                val p = ProcessBuilder("sh", "-c", script).redirectErrorStream(true).start()
+                val out = p.inputStream.bufferedReader().readText()
+                val code = p.waitFor()
+                block(code, out.trim().takeLast(4000))
+            } catch (e: Exception) {
+                block(-1, e.toString())
+            }
+        }.start()
+    }
+
+    private fun status() {
+        Thread {
+            try {
+                val c = URL("$base/api/status").openConnection() as HttpURLConnection
+                c.connectTimeout = 1500; c.readTimeout = 1500
+                c.setRequestProperty("Authorization", "Bearer $token")
+                val code = c.responseCode
+                val body = (if (code == 200) c.inputStream else c.errorStream)?.bufferedReader()?.readText() ?: ""
+                ui.post {
+                    statusView.text = "HTTP $code  " + body.take(200)
+                }
+            } catch (e: Exception) {
+                ui.post { statusView.text = "后端未运行: ${e.message}" }
+            }
+        }.start()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 96, 48, 48)
+        }
+
+        val title = TextView(this).apply {
+            text = "Hermes 后端控制台"
+            textSize = 22f
+            setTypeface(null, Typeface.BOLD)
+        }
+        root.addView(title)
+
+        statusView = TextView(this).apply { text = "状态：点击刷新"; textSize = 14f; setPadding(0, 16, 0, 16) }
+        root.addView(statusView)
+
+        modelEdit = EditText(this).apply { hint = "模型（如 deepseek-chat）" }
+        keyEdit = EditText(this).apply { hint = "API Key" }
+        baseUrlEdit = EditText(this).apply { hint = "Base URL（可留空）" }
+        versionEdit = EditText(this).apply { hint = "要更新的 Hermes 版本/tag（留空=最新 main）" }
+        root.addView(modelEdit); root.addView(keyEdit); root.addView(baseUrlEdit); root.addView(versionEdit)
+
+        fun button(label: String, action: () -> Unit): Button =
+            Button(this).apply { text = label; setOnClickListener { action() } }
+
+        val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        row1.addView(button("刷新状态") { status() })
+        row1.addView(button("保存配置") { saveConfig() })
+        root.addView(row1)
+
+        val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        row2.addView(button("启动后端") { runScript("boot.sh", "", "启动") })
+        row2.addView(button("停止后端") { runScript("stop.sh", "", "停止") })
+        root.addView(row2)
+
+        val row3 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        row3.addView(button("更新 Hermes") { runScript("update.sh", versionEdit.text.toString().trim(), "更新") })
+        root.addView(row3)
+
+        logView = TextView(this).apply { textSize = 12f; setTextColor(Color.DKGRAY); setPadding(0, 16, 0, 0) }
+        val scroll = ScrollView(this).apply { layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f); addView(logView) }
+        root.addView(scroll)
+
+        setContentView(root)
+        loadConfig()
+        status()
+    }
+
+    private fun envFile(): File = File(filesDir, "hermes.env")
+
+    private fun loadConfig() {
+        val f = envFile()
+        if (!f.exists()) return
+        for (line in f.readLines()) {
+            val i = line.indexOf('='); if (i <= 0) continue
+            when (line.substring(0, i).trim()) {
+                "MODEL" -> modelEdit.setText(line.substring(i + 1).trim())
+                "API_KEY" -> keyEdit.setText(line.substring(i + 1).trim())
+                "BASE_URL" -> baseUrlEdit.setText(line.substring(i + 1).trim())
+            }
+        }
+    }
+
+    private fun saveConfig() {
+        envFile().writeText(
+            "MODEL=${modelEdit.text}\nAPI_KEY=${keyEdit.text}\nBASE_URL=${baseUrlEdit.text}\n"
+        )
+        log("已保存到 ${envFile().absolutePath}")
+    }
+
+    private fun runScript(name: String, arg: String, what: String) {
+        val script = File(File(filesDir, "bin"), name)
+        if (!script.exists()) {
+            log("[${what}] 缺少运行脚本: ${script.absolutePath}（运行时尚未部署）")
+            return
+        }
+        log("[${what}] 执行 $name ${'$'}arg...")
+        sh("sh '${script.absolutePath}' '$arg'") { code, out ->
+            log("[${what}] rc=$code")
+            if (out.isNotBlank()) log(out)
+            status()
+        }
+    }
+}
