@@ -1,0 +1,45 @@
+name: build-runtime
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-user-static binfmt-support
+      - name: alpine
+        run: |
+          wget -q -O alpine.tar.gz https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/aarch64/alpine-minirootfs-3.21.0-aarch64.tar.gz
+          mkdir -p runtime/rootfs
+          sudo tar -xzf alpine.tar.gz -C runtime/rootfs
+          sudo cp /usr/bin/qemu-aarch64-static runtime/rootfs/usr/bin/
+      - name: install
+        run: |
+          sudo chroot runtime/rootfs /bin/sh -c '
+            apk add --no-cache python3 py3-pip git bash uv curl || apk add --no-cache python3 py3-pip git bash curl
+            if [ ! -x /usr/bin/uv ]; then pip3 install --break-system-packages uv || true; fi
+            UV=$(command -v uv || echo /usr/bin/uv)
+            git clone --depth 1 https://github.com/NousResearch/hermes-agent.git /opt/hermes
+            $UV venv /opt/venv --python python3
+            $UV pip install --python /opt/venv/bin/python -e /opt/hermes
+            /opt/venv/bin/hermes --version || true
+          '
+      - name: pack
+        run: |
+          sudo tar -czf runtime.tar.gz -C runtime .
+          ls -l runtime.tar.gz
+      - name: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view runtime-1 --repo AokiQM/hermes-mobile >/dev/null 2>&1 || gh release create runtime-1 --repo AokiQM/hermes-mobile --title runtime-1 --notes "Hermes runtime bundle (alpine + python + hermes)"
+          gh release upload runtime-1 runtime.tar.gz --repo AokiQM/hermes-mobile --clobber
