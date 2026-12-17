@@ -42,6 +42,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.m57.hermescontrol.applock.AlertDialog
 import com.m57.hermescontrol.applock.AppLockController
 import com.m57.hermescontrol.applock.AppLockHost
+import com.m57.hermescontrol.backend.LocalBackend
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DatabaseUnavailableException
 import com.m57.hermescontrol.data.local.HermesDatabase
@@ -198,13 +199,14 @@ class MainActivity : ComponentActivity() {
                             } else {
                                 // Capture the selected, resolved endpoint only at startup. A
                                 // subsequent new login is handled by AuthLoginScreen.
-                                val savedToken = remember {
-                                    if (AuthManager.getToken().isNullOrBlank()) {
-                                        AuthManager.setBaseUrl("http://127.0.0.1:9120")
-                                        AuthManager.setToken("hermes-nono-2026")
+                                val savedToken =
+                                    remember {
+                                        if (AuthManager.getToken().isNullOrBlank()) {
+                                            AuthManager.setBaseUrl(LocalBackend.BASE_URL)
+                                            AuthManager.setToken(LocalBackend.TOKEN)
+                                        }
+                                        AuthManager.getToken()
                                     }
-                                    AuthManager.getToken()
-                                }
                                 val savedGatedMode = remember { AuthManager.isGatedMode() }
                                 val savedUrl = remember { AuthManager.getBaseUrl() }
                                 DatabaseGate {

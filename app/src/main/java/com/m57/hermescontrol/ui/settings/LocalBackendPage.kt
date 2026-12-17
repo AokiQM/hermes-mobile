@@ -123,8 +123,9 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = provider.name + " [" + provider.model + "]" +
-                                if (provider.id == activeId) " *" else "",
+                            text =
+                                provider.name + " [" + provider.model + "]" +
+                                    if (provider.id == activeId) " *" else "",
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             OutlinedButton(
@@ -138,9 +139,10 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                             OutlinedButton(
                                 onClick = {
                                     scope.launch {
-                                        val ok = withContext(Dispatchers.IO) {
-                                            ConfigAssistant.testConnection(provider)
-                                        }
+                                        val ok =
+                                            withContext(Dispatchers.IO) {
+                                                ConfigAssistant.testConnection(provider)
+                                            }
                                         message = provider.name + " test=" + ok
                                     }
                                 },
@@ -176,13 +178,14 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                 Button(
                     onClick = {
                         if (editName.isNotBlank() && editBase.isNotBlank()) {
-                            val provider = Provider(
-                                id = "p" + System.currentTimeMillis(),
-                                name = editName,
-                                baseUrl = editBase,
-                                apiKey = editKey,
-                                model = editModel,
-                            )
+                            val provider =
+                                Provider(
+                                    id = "p" + System.currentTimeMillis(),
+                                    name = editName,
+                                    baseUrl = editBase,
+                                    apiKey = editKey,
+                                    model = editModel,
+                                )
                             val next = providers.toMutableList()
                             next.add(provider)
                             providers = next

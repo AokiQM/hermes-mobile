@@ -97,11 +97,11 @@ import com.m57.hermescontrol.ui.profiles.AgentNameDialog
 import com.m57.hermescontrol.ui.profiles.AgentSwitcherMenu
 import com.m57.hermescontrol.ui.profiles.AgentSwitcherViewModel
 import com.m57.hermescontrol.ui.settings.ClientCertificatesPage
+import com.m57.hermescontrol.ui.settings.LocalBackendPage
 import com.m57.hermescontrol.ui.settings.SettingsAboutPage
 import com.m57.hermescontrol.ui.settings.SettingsAppearancePage
 import com.m57.hermescontrol.ui.settings.SettingsBehaviorPage
 import com.m57.hermescontrol.ui.settings.SettingsChatPage
-import com.m57.hermescontrol.ui.settings.LocalBackendPage
 import com.m57.hermescontrol.ui.settings.SettingsConnectionPage
 import com.m57.hermescontrol.ui.settings.SettingsLanguagePage
 import com.m57.hermescontrol.ui.settings.SettingsNotificationsPage

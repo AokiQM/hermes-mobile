@@ -80,8 +80,8 @@ object ConfigAssistant {
         prefs.edit().putString(KEY_ACTIVE, id).apply()
     }
 
-    fun testConnection(provider: Provider): Boolean {
-        return try {
+    fun testConnection(provider: Provider): Boolean =
+        try {
             val base = provider.baseUrl.trimEnd('/')
             val connection = URL(base + "/models").openConnection() as HttpURLConnection
             connection.connectTimeout = 4000
@@ -91,7 +91,6 @@ object ConfigAssistant {
         } catch (e: Exception) {
             false
         }
-    }
 
     /** 把当前生效的供应商写进 hermes 的环境文件（boot.sh 会读）。 */
     fun applyActive(context: Context) {
@@ -100,8 +99,8 @@ object ConfigAssistant {
         val provider = list.firstOrNull { it.id == id } ?: list.firstOrNull() ?: return
         val content =
             "OPENAI_BASE_URL=" + provider.baseUrl + "\n" +
-            "OPENAI_API_KEY=" + provider.apiKey + "\n" +
-            "HERMES_MODEL=" + provider.model + "\n"
+                "OPENAI_API_KEY=" + provider.apiKey + "\n" +
+                "HERMES_MODEL=" + provider.model + "\n"
         File(context.filesDir, "hermes.env").writeText(content)
         val home = LocalBackend.homeDir(context)
         if (!home.exists()) {
