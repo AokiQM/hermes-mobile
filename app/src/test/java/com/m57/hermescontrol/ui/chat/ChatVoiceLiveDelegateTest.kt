@@ -174,7 +174,7 @@ class ChatVoiceLiveDelegateTest {
 
             // Tool start & progress -> think() + activeToolStatus.
             delegate.onWsEvent(WsEvent.ToolStart(name = "web_search", data = null, sessionId = "s1"))
-            assertEquals("Running web_search…", delegate.uiState.value.activeToolStatus)
+            assertEquals("正在运行 web_search…", delegate.uiState.value.activeToolStatus)
             assertTrue(transport.thoughtNotes.any { it.second.contains("web_search") })
 
             delegate.onWsEvent(WsEvent.ToolProgress(name = "web_search", preview = "Fetching Lisbon", sessionId = "s1"))

@@ -273,7 +273,7 @@ class GroupChatViewModelTest {
             assertTrue(passMsg.isSystem)
             assertTrue(passMsg.isPass)
             assertEquals("Scout Bot", passMsg.senderDisplayName)
-            assertEquals("Scout Bot passed", passMsg.text)
+            assertEquals("Scout Bot 跳过本轮", passMsg.text)
 
             // LLM prompt history only considers non-system messages
             assertEquals(1, finalState.messages.filter { !it.isSystem }.size)

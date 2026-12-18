@@ -674,7 +674,7 @@ class SessionsViewModelTest {
         assertNotNull(vm.uiState.value.toastMessage)
         assertTrue(
             vm.uiState.value.toastMessage!!
-                .contains("Pin failed"),
+                .contains("置顶失败"),
         )
     }
 

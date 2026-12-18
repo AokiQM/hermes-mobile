@@ -288,7 +288,7 @@ class SessionsHistoryUndoTest {
         assertFalse(rows.getValue("s").pinned == true)
         assertTrue(
             vm.uiState.value.toastMessage!!
-                .contains("Pin failed"),
+                .contains("置顶失败"),
         )
         coVerify(exactly = 1) { api.setSessionPinned(any(), any()) }
     }
