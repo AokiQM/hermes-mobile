@@ -2,10 +2,10 @@
 D=$(cd "$(dirname "$0")/.." && pwd)
 exec > "$D/boot.log" 2>&1
 R="$D/runtime_v2"
-[ -x "$R/rootfs/bin/sh" ] || R="$D/runtime"
+[ -f "$R/rootfs/bin/busybox" ] || R="$D/runtime"
 RFS="$R/rootfs"
 H="$D/hermes_home"
-[ -x "$RFS/bin/sh" ] || { echo "runtime missing"; exit 2; }
+[ -f "$RFS/bin/busybox" ] || { echo "runtime missing"; exit 2; }
 [ -d "$H" ] || mkdir -p "$H"
 mkdir -p "$RFS/root/.hermes"
 printf 'nameserver 223.5.5.5\nnameserver 1.1.1.1\n' > "$RFS/etc/resolv.conf" 2>/dev/null

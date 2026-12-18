@@ -150,8 +150,11 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
         }
     }
 
-    LaunchedEffect(state, message) {
-        logText = withContext(Dispatchers.IO) { LocalBackend.readLog(context) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            logText = withContext(Dispatchers.IO) { LocalBackend.readLog(context) }
+            delay(2000)
+        }
     }
 
     LaunchedEffect(Unit) {

@@ -2,10 +2,10 @@
 V="$1"
 D=$(cd "$(dirname "$0")/.." && pwd)
 R="$D/runtime_v2"
-[ -x "$R/rootfs/bin/sh" ] || R="$D/runtime"
+[ -f "$R/rootfs/bin/busybox" ] || R="$D/runtime"
 RFS="$R/rootfs"
 [ -n "$V" ] || V=main
-[ -x "$RFS/bin/sh" ] || { echo "runtime missing"; exit 2; }
+[ -f "$RFS/bin/busybox" ] || { echo "runtime missing"; exit 2; }
 printf 'nameserver 223.5.5.5\nnameserver 1.1.1.1\n' > "$RFS/etc/resolv.conf" 2>/dev/null
 mount --bind /dev "$RFS/dev" 2>/dev/null
 mount -t proc proc "$RFS/proc" 2>/dev/null
