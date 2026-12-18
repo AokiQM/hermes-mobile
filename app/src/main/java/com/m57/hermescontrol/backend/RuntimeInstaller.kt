@@ -72,23 +72,35 @@ object RuntimeInstaller {
     // ---------- 源偏好 ----------
 
     fun downloadSource(context: Context): Int =
-        context.getSharedPreferences(PREF, Context.MODE_PRIVATE).getInt(KEY_DL_SOURCE, 0)
+        context
+            .getSharedPreferences(PREF, Context.MODE_PRIVATE)
+            .getInt(KEY_DL_SOURCE, 0)
 
     fun setDownloadSource(
         context: Context,
         value: Int,
     ) {
-        context.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putInt(KEY_DL_SOURCE, value).apply()
+        context
+            .getSharedPreferences(PREF, Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_DL_SOURCE, value)
+            .apply()
     }
 
     fun pypiSource(context: Context): Int =
-        context.getSharedPreferences(PREF, Context.MODE_PRIVATE).getInt(KEY_PYPI_SOURCE, 0)
+        context
+            .getSharedPreferences(PREF, Context.MODE_PRIVATE)
+            .getInt(KEY_PYPI_SOURCE, 0)
 
     fun setPypiSource(
         context: Context,
         value: Int,
     ) {
-        context.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putInt(KEY_PYPI_SOURCE, value).apply()
+        context
+            .getSharedPreferences(PREF, Context.MODE_PRIVATE)
+            .edit()
+            .putInt(KEY_PYPI_SOURCE, value)
+            .apply()
     }
 
     // ---------- 备份 ----------
