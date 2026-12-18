@@ -1,7 +1,8 @@
 #!/system/bin/sh
 D=$(cd "$(dirname "$0")/.." && pwd)
 exec > "$D/boot.log" 2>&1
-R="$D/runtime"
+R="$D/runtime_v2"
+[ -x "$R/rootfs/bin/sh" ] || R="$D/runtime"
 RFS="$R/rootfs"
 H="$D/hermes_home"
 [ -x "$RFS/bin/sh" ] || { echo "runtime missing"; exit 2; }

@@ -84,7 +84,7 @@ object LocalBackend {
         File(context.filesDir, "boot.log").writeText("")
     }
 
-    fun runtimeDir(context: Context): File = File(context.filesDir, "runtime")
+    fun runtimeDir(context: Context): File = File(context.filesDir, "runtime_v2")
 
     fun homeDir(context: Context): File = File(context.filesDir, "hermes_home")
 

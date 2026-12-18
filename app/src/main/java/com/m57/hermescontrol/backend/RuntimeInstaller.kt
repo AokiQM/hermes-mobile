@@ -221,6 +221,15 @@ object RuntimeInstaller {
         status = "解压中…"
         // 不用 su 解压（会留下 root 属主文件）。旧目录清不掉时直接改名挪开：
         // 父目录（filesDir）归 App 所有，改名不需要旧目录里文件的权限。
+        // 旧版 runtime 目录（可能残留 root 属主文件）尽量一并清掉
+        val legacy = File(context.filesDir, "runtime")
+        if (legacy.exists()) {
+            legacy.deleteRecursively()
+            if (legacy.exists()) {
+                LocalBackend.runSuResult(context, "rm -rf '" + legacy.absolutePath + "'")
+                legacy.deleteRecursively()
+            }
+        }
         runtime.deleteRecursively()
         if (runtime.exists()) {
             val stale = File(context.filesDir, "runtime.stale." + System.currentTimeMillis())

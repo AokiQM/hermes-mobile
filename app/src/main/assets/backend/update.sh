@@ -1,7 +1,8 @@
 #!/system/bin/sh
 V="$1"
 D=$(cd "$(dirname "$0")/.." && pwd)
-R="$D/runtime"
+R="$D/runtime_v2"
+[ -x "$R/rootfs/bin/sh" ] || R="$D/runtime"
 RFS="$R/rootfs"
 [ -n "$V" ] || V=main
 [ -x "$RFS/bin/sh" ] || { echo "runtime missing"; exit 2; }
