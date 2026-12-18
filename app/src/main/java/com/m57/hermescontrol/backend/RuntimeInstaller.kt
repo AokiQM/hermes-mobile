@@ -8,25 +8,34 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
-/** 下载/解压/校验/删除本地运行环境（alpine rootfs + python + hermes）。 */
+/**
+ * 本地运行环境安装器：分三层独立下载/升级。
+ * L1 base：Alpine + Python 3.14 + git/bash/curl/uv（固定小包，极少变）
+ * L2 Hermes 源码：官方 GitHub 按版本下载（可走镜像）
+ * L3 Python 依赖：chroot 里 uv sync（PyPI 源可切换）
+ */
 object RuntimeInstaller {
-    const val RUNTIME_URL =
-        "https://github.com/AokiQM/hermes-mobile/releases/download/runtime-1/runtime.tar.gz"
+    const val BASE_URL =
+        "https://github.com/AokiQM/hermes-mobile/releases/download/base-1/base.tar.gz"
+    const val BASE_SHA256 = "f05cba20c9e0609434575ba66fa5b7fa5bad048c48e29ed44245006807c8846e"
+    private const val BASE_SIZE = 134594417L
 
-    /** 发布包（runtime-1）的 SHA-256，下载后据此校验是否损坏。 */
-    const val EXPECTED_SHA256 = "7a83a033ef9edd1fb312ea4b3ce6496cce6f34820065b7066d5fb2bb060fbfb2"
+    private const val HERMES_REPO = "https://github.com/NousResearch/hermes-agent"
+    private const val PREF = "backend_console"
+    private const val KEY_DL_SOURCE = "dl_source"
+    private const val KEY_PYPI_SOURCE = "pypi_source"
 
-    /** runtime.tar.gz 的精确字节数，用来判断下载是否完整。 */
-    private const val EXPECTED_SIZE = 441687558L
+    /** 下载源名称（索引对应 sourcePref）：0 = 自动测速，1.. = 固定源。 */
+    val downloadSourceNames = listOf("自动测速", "官方", "gh-proxy", "ghproxy.net")
 
-    /** 直连 + 几个 GitHub 反向代理（国内网络直连 GitHub release 经常断流）。 */
-    private val MIRRORS =
+    /** PyPI 源名称。 */
+    val pypiSourceNames = listOf("自动测速", "官方", "清华", "阿里")
+
+    private val PYPI_SOURCES =
         listOf(
-            "https://gh-proxy.com/" + RUNTIME_URL,
-            "https://ghproxy.net/" + RUNTIME_URL,
-            RUNTIME_URL,
-            "https://ghfast.top/" + RUNTIME_URL,
-            "https://github.moeyy.xyz/" + RUNTIME_URL,
+            "官方" to "https://pypi.org/simple",
+            "清华" to "https://pypi.tuna.tsinghua.edu.cn/simple",
+            "阿里" to "https://mirrors.aliyun.com/pypi/simple/",
         )
 
     @Volatile
@@ -50,10 +59,6 @@ object RuntimeInstaller {
         private set
 
     @Volatile
-    var attempt: Int = 0
-        private set
-
-    @Volatile
     var error: String? = null
         private set
 
@@ -64,143 +69,478 @@ object RuntimeInstaller {
     @Volatile
     private var cancelRequested: Boolean = false
 
-    fun backupFile(context: Context): File {
-        val dir = context.getExternalFilesDir(null) ?: context.filesDir
-        return File(dir, "hermes/runtime.tar.gz")
+    // ---------- 源偏好 ----------
+
+    fun downloadSource(context: Context): Int =
+        context.getSharedPreferences(PREF, Context.MODE_PRIVATE).getInt(KEY_DL_SOURCE, 0)
+
+    fun setDownloadSource(
+        context: Context,
+        value: Int,
+    ) {
+        context.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putInt(KEY_DL_SOURCE, value).apply()
     }
 
-    fun hasBackup(context: Context): Boolean {
-        val backup = backupFile(context)
-        return backup.exists() && backup.length() == EXPECTED_SIZE
+    fun pypiSource(context: Context): Int =
+        context.getSharedPreferences(PREF, Context.MODE_PRIVATE).getInt(KEY_PYPI_SOURCE, 0)
+
+    fun setPypiSource(
+        context: Context,
+        value: Int,
+    ) {
+        context.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putInt(KEY_PYPI_SOURCE, value).apply()
     }
+
+    // ---------- 备份 ----------
+
+    fun backupDir(context: Context): File {
+        val dir = context.getExternalFilesDir(null) ?: context.filesDir
+        return File(dir, "hermes")
+    }
+
+    fun baseBackup(context: Context): File = File(backupDir(context), "base.tar.gz")
+
+    fun hermesSourceBackup(
+        context: Context,
+        version: String,
+    ): File = File(backupDir(context), "hermes-src-" + safeName(version) + ".tar.gz")
+
+    fun hasBaseBackup(context: Context): Boolean {
+        val backup = baseBackup(context)
+        return backup.exists() && (BASE_SIZE <= 0 || backup.length() == BASE_SIZE)
+    }
+
+    fun hasHermesSourceBackup(
+        context: Context,
+        version: String,
+    ): Boolean {
+        val backup = hermesSourceBackup(context, version)
+        return backup.exists() && backup.length() > 1000000
+    }
+
+    /** 删除所有备份和临时文件（用户手动点「删除备份」）。 */
+    fun deleteBackups(context: Context) {
+        baseBackup(context).delete()
+        File(context.filesDir, "base.tar.gz").delete()
+        backupDir(context).listFiles()?.forEach { file ->
+            if (file.name.startsWith("hermes-src-") || file.name.endsWith(".tmp")) {
+                file.delete()
+            }
+        }
+        error = null
+        progress = 0
+        status = ""
+    }
+
+    fun deleteHermesBackups(context: Context) {
+        backupDir(context).listFiles()?.forEach { file ->
+            if (file.name.startsWith("hermes-src-")) {
+                file.delete()
+            }
+        }
+    }
+
+    private fun safeName(value: String): String = value.replace("/", "_").replace("\\", "_")
 
     fun cancel() {
         cancelRequested = true
     }
 
-    /** 删除备份、临时文件和失败状态（用户手动点「删除备份」时调用）。 */
-    fun deleteBackup(context: Context) {
-        val backup = backupFile(context)
-        backup.delete()
-        backup.parentFile?.let { File(it, backup.name + ".tmp").delete() }
-        File(context.filesDir, "runtime.tar.gz").delete()
-        error = null
-        progress = 0
-        downloadedBytes = 0
-        totalBytes = 0
-        speedBytesPerSec = 0
-        status = ""
-    }
+    // ---------- L1 base ----------
 
-    /** 从零下载 → 校验 → 存备份 → 解压。 */
-    fun install(context: Context): Boolean {
+    fun installBase(context: Context): Boolean {
         begin()
         val runtime = LocalBackend.runtimeDir(context)
         try {
             if (!runtime.exists()) {
                 runtime.mkdirs()
             }
-            val tar = File(context.filesDir, "runtime.tar.gz")
-            val backup = backupFile(context)
-            tar.delete()
-            LocalBackend.log(context, "install: download start from zero")
-            download(context, tar)
-            if (cancelRequested) {
+            val tar = File(context.filesDir, "base.tar.gz")
+            val backup = baseBackup(context)
+            val backupOk =
+                backup.exists() &&
+                    (BASE_SIZE <= 0 || backup.length() == BASE_SIZE) &&
+                    sha256(backup) == BASE_SHA256
+            if (backupOk) {
+                status = "从基础层备份恢复…"
+                LocalBackend.log(context, "base: restore from backup")
                 tar.delete()
-                progress = 0
-                downloadedBytes = 0
-                totalBytes = 0
-                speedBytesPerSec = 0
-                status = ""
-                error = "已取消下载"
-                LocalBackend.log(context, "install: cancelled, partial file removed")
+                copyFile(backup, tar)
+            } else {
+                if (backup.exists()) {
+                    backup.delete()
+                }
+                tar.delete()
+                val srcPref = downloadSource(context)
+                downloadWithSources(context, baseSources(), srcPref, tar, BASE_SIZE, "base")
+                if (cancelRequested) {
+                    cancelCleanup(context, tar)
+                    return false
+                }
+                if (BASE_SIZE > 0 && tar.length() != BASE_SIZE) {
+                    error = "基础层下载不完整（" + tar.length() + "/" + BASE_SIZE + "）"
+                    LocalBackend.log(context, "base: " + error)
+                    running = false
+                    return false
+                }
+                status = "校验基础层…"
+                val sum = sha256(tar)
+                if (sum != BASE_SHA256) {
+                    error = "基础层校验失败（SHA-256 不匹配）"
+                    LocalBackend.log(context, "base: sha256=" + sum)
+                    running = false
+                    return false
+                }
+                try {
+                    saveBackup(tar, backup, BASE_SIZE)
+                } catch (e: Exception) {
+                    LocalBackend.log(context, "base: backup failed: " + e)
+                }
+            }
+            status = "解压基础环境…"
+            val res = extractFresh(context, tar, runtime)
+            if (res != null) {
+                error = res
                 running = false
                 return false
             }
-            if (tar.length() != EXPECTED_SIZE) {
-                error = "下载不完整（" + tar.length() + "/" + EXPECTED_SIZE + "），可删除后重新下载"
-                LocalBackend.log(context, "install: " + error)
+            if (!File(runtime, "rootfs/usr/local/bin/uv").exists()) {
+                error = "基础层解压不完整（缺少 /usr/local/bin/uv）"
                 running = false
                 return false
             }
-            status = "校验文件…"
-            val sum = sha256(tar)
-            if (sum != EXPECTED_SHA256) {
-                error = "文件校验失败（SHA-256 不匹配），可删除后重新下载"
-                LocalBackend.log(context, "install: sha256=" + sum)
-                running = false
-                return false
-            }
-            LocalBackend.log(context, "install: download done, size=" + tar.length())
-            status = "保存备份…"
-            try {
-                saveBackup(tar, backup)
-            } catch (e: Exception) {
-                LocalBackend.log(context, "install: backup failed: " + e)
-            }
-            val ok = extract(context, tar, runtime)
-            if (!ok) {
-                running = false
-                return false
-            }
+            // 新的基础层要重新装 Hermes
+            LocalBackend.hermesMarker(context).delete()
+            LocalBackend.baseMarker(context).writeText("ok")
             tar.delete()
             progress = 100
             status = ""
-            LocalBackend.log(context, "install: done")
+            LocalBackend.log(context, "base: done")
             running = false
             return true
         } catch (e: Exception) {
-            LocalBackend.log(context, "install failed: " + e)
+            LocalBackend.log(context, "base failed: " + e)
             error = e.toString()
             running = false
             return false
         }
     }
 
-    /** 校验本地备份 → 解压（不联网）。 */
-    fun installFromBackup(context: Context): Boolean {
+    // ---------- L2 + L3 Hermes ----------
+
+    fun installHermes(
+        context: Context,
+        version: String,
+    ): Boolean {
         begin()
         val runtime = LocalBackend.runtimeDir(context)
+        val rootfs = File(runtime, "rootfs")
+        val ver = if (version.isBlank()) "main" else version.trim()
         try {
-            if (!runtime.exists()) {
-                runtime.mkdirs()
-            }
-            val tar = File(context.filesDir, "runtime.tar.gz")
-            val backup = backupFile(context)
-            if (!backup.exists() || backup.length() != EXPECTED_SIZE) {
-                error = "没有可用的备份文件"
+            if (!LocalBackend.baseMarker(context).exists() || !rootfs.isDirectory) {
+                error = "还没安装基础环境，请先安装运行环境"
                 running = false
                 return false
             }
-            status = "校验备份…"
-            val sum = sha256(backup)
-            if (sum != EXPECTED_SHA256) {
-                error = "备份文件已损坏（SHA-256 不匹配），可删除后重新下载"
-                LocalBackend.log(context, "restore: backup sha mismatch " + sum)
+            val tar = File(context.filesDir, "hermes-src.tmp.tar.gz")
+            val backup = hermesSourceBackup(context, ver)
+            if (backup.exists() && backup.length() > 1000000) {
+                status = "使用源码备份…"
+                LocalBackend.log(context, "hermes: restore src from backup " + backup.name)
+                tar.delete()
+                copyFile(backup, tar)
+            } else {
+                tar.delete()
+                val srcPref = downloadSource(context)
+                downloadWithSources(context, hermesSources(ver), srcPref, tar, -1L, "hermes " + ver)
+                if (cancelRequested) {
+                    cancelCleanup(context, tar)
+                    return false
+                }
+                if (tar.length() < 1000000) {
+                    error = "Hermes 源码包下载不完整"
+                    running = false
+                    return false
+                }
+                try {
+                    saveBackup(tar, backup, -1L)
+                } catch (e: Exception) {
+                    LocalBackend.log(context, "hermes: src backup failed: " + e)
+                }
+            }
+            status = "解压 Hermes 源码…"
+            val extractCmd =
+                "cd '" + File(rootfs, "opt").absolutePath + "' && rm -rf hermes tmp_h && mkdir -p tmp_h && " +
+                    "/system/bin/tar -xzf '" + tar.absolutePath + "' -C tmp_h && " +
+                    "mv tmp_h/* hermes && rm -rf tmp_h"
+            val res = LocalBackend.runSuResult(context, extractCmd)
+            if (res.code != 0) {
+                error = "Hermes 源码解压失败 rc=" + res.code + "：" + res.output.takeLast(160)
+                LocalBackend.log(context, "hermes: extract failed: " + res.output.take(240))
                 running = false
                 return false
             }
-            status = "从备份解压…"
-            tar.delete()
-            copyFile(backup, tar)
-            val ok = extract(context, tar, runtime)
-            if (!ok) {
+            if (!File(rootfs, "opt/hermes/pyproject.toml").exists()) {
+                error = "解压后没找到 /opt/hermes/pyproject.toml"
                 running = false
                 return false
             }
+            progress = 0
+            downloadedBytes = 0
+            totalBytes = 0
+            status = "安装 Python 依赖（uv sync）…"
+            val sync = runUvSyncWithFallback(context, rootfs)
+            if (sync.first != 0) {
+                error = "依赖安装失败（rc=" + sync.first + "）：" + sync.second.takeLast(240)
+                running = false
+                return false
+            }
+            status = "校验依赖…"
+            val check =
+                LocalBackend.runSuResult(
+                    context,
+                    "chroot '" + rootfs.absolutePath + "' /opt/venv/bin/python -c " +
+                        "\"import hermes_cli, ruamel.yaml, openai, fastapi; print('DEPS_OK')\"",
+                )
+            if (!check.output.contains("DEPS_OK")) {
+                error = "依赖校验失败：" + check.output.takeLast(200)
+                LocalBackend.log(context, "hermes: verify failed: " + check.output.take(240))
+                running = false
+                return false
+            }
+            LocalBackend.hermesMarker(context).writeText(ver)
             tar.delete()
             progress = 100
             status = ""
-            LocalBackend.log(context, "restore: done")
+            LocalBackend.log(context, "hermes: installed " + ver)
             running = false
             return true
         } catch (e: Exception) {
-            LocalBackend.log(context, "restore failed: " + e)
+            LocalBackend.log(context, "hermes install failed: " + e)
             error = e.toString()
             running = false
             return false
         }
     }
+
+    private fun runUvSyncWithFallback(
+        context: Context,
+        rootfs: File,
+    ): Pair<Int, String> {
+        val preferred = pypiSource(context)
+        val order =
+            if (preferred in 1..PYPI_SOURCES.size) {
+                listOf(preferred - 1) + PYPI_SOURCES.indices.filter { it != preferred - 1 }
+            } else {
+                val ms = probeAll(PYPI_SOURCES.map { it.second })
+                LocalBackend.log(context, "pypi probe ms: " + ms.joinToString())
+                PYPI_SOURCES.indices.sortedBy { index ->
+                    if (ms[index] < 0) Long.MAX_VALUE else ms[index]
+                }
+            }
+        var last: Pair<Int, String> = -1 to ""
+        for (index in order) {
+            if (cancelRequested) {
+                return -1 to "cancelled"
+            }
+            val name = PYPI_SOURCES[index].first
+            val url = PYPI_SOURCES[index].second
+            status = "uv sync · PyPI " + name
+            LocalBackend.log(context, "uv sync using pypi " + name + " -> " + url)
+            val res = runUvSync(context, rootfs, url)
+            LocalBackend.log(context, "uv sync " + name + " rc=" + res.first)
+            if (res.first == 0) {
+                return res
+            }
+            last = res
+        }
+        return last
+    }
+
+    private fun runUvSync(
+        context: Context,
+        rootfs: File,
+        indexUrl: String,
+    ): Pair<Int, String> {
+        val inner =
+            "export PATH=/opt/venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin; " +
+                "export HOME=/root; " +
+                "export UV_PROJECT_ENVIRONMENT=/opt/venv; " +
+                "export UV_INDEX_URL=\"" + indexUrl + "\"; " +
+                "export UV_DEFAULT_INDEX=\"" + indexUrl + "\"; " +
+                "export UV_PYTHON_DOWNLOADS=never; " +
+                "export UV_LINK_MODE=copy; " +
+                "cd /opt/hermes && uv sync --frozen --no-dev 2>&1"
+        val res = LocalBackend.runSuResult(context, "chroot '" + rootfs.absolutePath + "' /bin/sh -c '" + inner + "'")
+        return Pair(res.code, res.output)
+    }
+
+    // ---------- 下载 ----------
+
+    private fun baseSources(): List<Pair<String, String>> = githubSources(BASE_URL)
+
+    private fun hermesSources(version: String): List<Pair<String, String>> {
+        val url =
+            if (version == "main") {
+                HERMES_REPO + "/archive/refs/heads/main.tar.gz"
+            } else {
+                HERMES_REPO + "/archive/refs/tags/" + version + ".tar.gz"
+            }
+        return githubSources(url)
+    }
+
+    private fun githubSources(url: String): List<Pair<String, String>> =
+        listOf(
+            "官方" to url,
+            "gh-proxy" to "https://gh-proxy.com/" + url,
+            "ghproxy.net" to "https://ghproxy.net/" + url,
+        )
+
+    private fun downloadWithSources(
+        context: Context,
+        sources: List<Pair<String, String>>,
+        preferred: Int,
+        dest: File,
+        expectedSize: Long,
+        label: String,
+    ) {
+        val order: List<Int>
+        if (preferred in 1..sources.size) {
+            order = listOf(preferred - 1) + sources.indices.filter { it != preferred - 1 }
+            LocalBackend.log(context, "download " + label + " source fixed: " + sources[preferred - 1].first)
+        } else {
+            status = "测速选源…"
+            val ms = probeAll(sources.map { it.second })
+            LocalBackend.log(
+                context,
+                "download " + label + " probe ms: " +
+                    sources.indices.joinToString(" ") { index -> sources[index].first + "=" + ms[index] },
+            )
+            order = sources.indices.sortedBy { index -> if (ms[index] < 0) Long.MAX_VALUE else ms[index] }
+        }
+        var lastError: Exception? = null
+        for (index in order) {
+            if (cancelRequested) {
+                return
+            }
+            try {
+                status = "下载 · " + sources[index].first
+                LocalBackend.log(context, "download " + label + " via " + sources[index].first)
+                downloadOnce(sources[index].second, dest, expectedSize)
+                return
+            } catch (e: Exception) {
+                if (cancelRequested) {
+                    return
+                }
+                lastError = e
+                LocalBackend.log(context, "download " + label + " via " + sources[index].first + " failed: " + e)
+                dest.delete()
+            }
+        }
+        throw lastError ?: IOException("download failed")
+    }
+
+    private fun probeAll(urls: List<String>): List<Long> {
+        val results = LongArray(urls.size) { -1L }
+        val threads =
+            urls.mapIndexed { index, url ->
+                Thread {
+                    results[index] = probeMs(url)
+                }.also {
+                    it.isDaemon = true
+                    it.start()
+                }
+            }
+        threads.forEach { thread ->
+            try {
+                thread.join(8000)
+            } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+        }
+        return results.toList()
+    }
+
+    private fun probeMs(url: String): Long =
+        try {
+            val connection = URL(url).openConnection() as HttpURLConnection
+            connection.connectTimeout = 5000
+            connection.readTimeout = 5000
+            connection.setRequestProperty("Range", "bytes=0-32767")
+            connection.setRequestProperty("User-Agent", "Mozilla/5.0 HermesMobile")
+            val started = System.currentTimeMillis()
+            val code = connection.responseCode
+            if (code !in 200..299) {
+                connection.disconnect()
+                return -1
+            }
+            val input = connection.inputStream
+            val buffer = ByteArray(4096)
+            var read = 0
+            while (read < 16 * 1024) {
+                val n = input.read(buffer)
+                if (n < 0) {
+                    break
+                }
+                read += n
+            }
+            input.close()
+            connection.disconnect()
+            System.currentTimeMillis() - started
+        } catch (e: Exception) {
+            -1
+        }
+
+    private fun downloadOnce(
+        url: String,
+        dest: File,
+        expectedSize: Long,
+    ) {
+        val connection = URL(url).openConnection() as HttpURLConnection
+        connection.connectTimeout = 15000
+        connection.readTimeout = 20000
+        connection.setRequestProperty("User-Agent", "Mozilla/5.0 HermesMobile")
+        val code = connection.responseCode
+        if (code !in 200..299) {
+            throw IOException("http " + code)
+        }
+        val total = if (expectedSize > 0) expectedSize else connection.contentLengthLong
+        totalBytes = if (total > 0) total else 0
+        downloadedBytes = 0
+        progress = 0
+        var lastSample = System.currentTimeMillis()
+        var lastBytes = 0L
+        connection.inputStream.use { input ->
+            FileOutputStream(dest, false).use { output ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    if (cancelRequested) {
+                        throw IOException("cancelled")
+                    }
+                    val read = input.read(buffer)
+                    if (read < 0) {
+                        break
+                    }
+                    output.write(buffer, 0, read)
+                    downloadedBytes += read
+                    if (total > 0) {
+                        progress = (downloadedBytes * 100 / total).toInt().coerceIn(0, 100)
+                    }
+                    val now = System.currentTimeMillis()
+                    if (now - lastSample >= 500) {
+                        speedBytesPerSec = (downloadedBytes - lastBytes) * 1000 / (now - lastSample)
+                        lastSample = now
+                        lastBytes = downloadedBytes
+                    }
+                }
+            }
+        }
+        if (total > 0 && downloadedBytes != total) {
+            throw IOException("short read " + downloadedBytes + "/" + total)
+        }
+    }
+
+    // ---------- 工具 ----------
 
     private fun begin() {
         running = true
@@ -209,30 +549,36 @@ object RuntimeInstaller {
         progress = 0
         downloadedBytes = 0
         speedBytesPerSec = 0
-        attempt = 0
-        totalBytes = EXPECTED_SIZE
+        totalBytes = 0
+        status = ""
     }
 
-    private fun extract(
+    private fun cancelCleanup(
+        context: Context,
+        tar: File,
+    ) {
+        tar.delete()
+        progress = 0
+        downloadedBytes = 0
+        totalBytes = 0
+        speedBytesPerSec = 0
+        status = ""
+        error = "已取消"
+        LocalBackend.log(context, "cancelled, temp file removed")
+        running = false
+    }
+
+    /** 清空 runtime 目录并用 su tar 解压（返回 null 表示成功，否则返回错误文本）。 */
+    private fun extractFresh(
         context: Context,
         tar: File,
         runtime: File,
-    ): Boolean {
-        status = "解压中…"
-        // 旧版 runtime 目录（可能残留 root 属主文件）尽量一并清掉
-        val legacy = File(context.filesDir, "runtime")
-        if (legacy.exists()) {
-            legacy.deleteRecursively()
-            if (legacy.exists()) {
-                LocalBackend.runSuResult(context, "rm -rf '" + legacy.absolutePath + "'")
-                legacy.deleteRecursively()
-            }
-        }
+    ): String? {
         runtime.deleteRecursively()
         if (runtime.exists()) {
             val stale = File(context.filesDir, "runtime.stale." + System.currentTimeMillis())
             val moved = runtime.renameTo(stale)
-            LocalBackend.log(context, "install: stale runtime rename=" + moved)
+            LocalBackend.log(context, "extract: stale runtime rename=" + moved)
             if (moved) {
                 LocalBackend.runSuResult(context, "rm -rf '" + stale.absolutePath + "'")
             } else {
@@ -241,64 +587,20 @@ object RuntimeInstaller {
             }
         }
         if (runtime.exists()) {
-            error = "旧运行环境目录删不掉（残留文件权限异常），请重启 App 后重试"
-            LocalBackend.log(context, "install: cannot clear runtime dir")
-            return false
+            return "旧运行环境目录删不掉，请重启 App 后重试"
         }
         runtime.mkdirs()
-        // 优先用 su 解压：tar 里有硬链接条目，普通 App 身份会被内核拒绝（Permission denied）；
-        // root 则无此限制。只有 su 不可用时才降级普通身份。
-        val su =
+        val res =
             LocalBackend.runSuResult(
                 context,
                 "/system/bin/tar -xzf '" + tar.absolutePath + "' -C '" + runtime.absolutePath + "'",
             )
-        if (su.code == 0) {
-            markInstalled(context)
-            return true
+        if (res.code != 0) {
+            LocalBackend.log(context, "extract failed rc=" + res.code + " out=" + res.output.take(200))
+            return "解压失败（rc=" + res.code + "）：" + res.output.takeLast(160)
         }
-        LocalBackend.log(context, "install: su tar rc=" + su.code + " out=" + su.output.take(200))
-        runtime.deleteRecursively()
-        if (runtime.exists()) {
-            val stale = File(context.filesDir, "runtime.stale." + System.currentTimeMillis())
-            runtime.renameTo(stale)
-        }
-        runtime.mkdirs()
-        val plain = extractPlain(tar, runtime)
-        if (plain.first != 0) {
-            val detail = plain.second.takeLast(160)
-            error = "解压失败（su rc=" + su.code + "，普通 rc=" + plain.first + "）：" + detail
-            LocalBackend.log(context, "install: plain tar failed: " + plain.second.take(300))
-            return false
-        }
-        if (!File(runtime, "bin/busybox").exists()) {
-            error = "解压后没找到 rootfs/bin/busybox，可能被中断"
-            return false
-        }
-        markInstalled(context)
-        return true
+        return null
     }
-
-    private fun markInstalled(context: Context) {
-        LocalBackend.runtimeMarker(context).writeText("ok")
-    }
-
-    private fun extractPlain(
-        tar: File,
-        runtime: File,
-    ): Pair<Int, String> =
-        try {
-            val tarBin = if (File("/system/bin/tar").exists()) "/system/bin/tar" else "tar"
-            val process =
-                ProcessBuilder(tarBin, "-xzf", tar.absolutePath, "-C", runtime.absolutePath)
-                    .redirectErrorStream(true)
-                    .start()
-            val out = process.inputStream.bufferedReader().readText()
-            val code = process.waitFor()
-            Pair(code, out.trim())
-        } catch (e: Exception) {
-            Pair(-1, e.toString())
-        }
 
     private fun sha256(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
@@ -319,108 +621,15 @@ object RuntimeInstaller {
         return sb.toString()
     }
 
-    private fun download(
-        context: Context,
-        dest: File,
-    ) {
-        var lastError: Exception? = null
-        for (round in 1..3) {
-            for ((index, url) in MIRRORS.withIndex()) {
-                if (cancelRequested) {
-                    return
-                }
-                attempt++
-                try {
-                    status = "线路 " + (index + 1) + "/" + MIRRORS.size + " · 第 " + round + " 轮"
-                    LocalBackend.log(context, "download: " + status)
-                    downloadOnce(url, dest)
-                    return
-                } catch (e: Exception) {
-                    if (cancelRequested) {
-                        return
-                    }
-                    lastError = e
-                    LocalBackend.log(
-                        context,
-                        "mirror " + (index + 1) + " round " + round +
-                            " failed at " + dest.length() + "B: " + e,
-                    )
-                }
-            }
-            Thread.sleep(1500)
-        }
-        throw lastError ?: IOException("download failed")
-    }
-
-    private fun downloadOnce(
-        url: String,
-        dest: File,
-    ) {
-        var downloaded = if (dest.exists()) dest.length() else 0L
-        if (downloaded > EXPECTED_SIZE) {
-            dest.delete()
-            downloaded = 0
-        }
-        val connection = URL(url).openConnection() as HttpURLConnection
-        connection.connectTimeout = 15000
-        connection.readTimeout = 20000
-        connection.setRequestProperty("User-Agent", "Mozilla/5.0 HermesMobile")
-        if (downloaded > 0) {
-            connection.setRequestProperty("Range", "bytes=" + downloaded + "-")
-        }
-        val code = connection.responseCode
-        if (code == 416 && downloaded > 0) {
-            return
-        }
-        if (code == HttpURLConnection.HTTP_OK) {
-            downloaded = 0
-        } else if (code != HttpURLConnection.HTTP_PARTIAL) {
-            throw IOException("http " + code)
-        }
-        val total = EXPECTED_SIZE
-        totalBytes = total
-        downloadedBytes = downloaded
-        progress = (downloaded * 100 / total).toInt().coerceIn(0, 100)
-        connection.inputStream.use { input ->
-            FileOutputStream(dest, downloaded > 0).use { output ->
-                val buffer = ByteArray(64 * 1024)
-                var lastSample = System.currentTimeMillis()
-                var lastBytes = downloaded
-                while (true) {
-                    if (cancelRequested) {
-                        throw IOException("cancelled")
-                    }
-                    val read = input.read(buffer)
-                    if (read < 0) {
-                        break
-                    }
-                    output.write(buffer, 0, read)
-                    downloaded += read
-                    downloadedBytes = downloaded
-                    progress = (downloaded * 100 / total).toInt().coerceIn(0, 100)
-                    val now = System.currentTimeMillis()
-                    if (now - lastSample >= 500) {
-                        val delta = downloaded - lastBytes
-                        speedBytesPerSec = delta * 1000 / (now - lastSample)
-                        lastSample = now
-                        lastBytes = downloaded
-                    }
-                }
-            }
-        }
-        if (downloaded < total) {
-            throw IOException("short read " + downloaded + "/" + total)
-        }
-    }
-
     private fun saveBackup(
         source: File,
         backup: File,
+        expectedSize: Long,
     ) {
         backup.parentFile?.mkdirs()
         val tmp = File(backup.parentFile, backup.name + ".tmp")
         copyFile(source, tmp)
-        if (tmp.length() != EXPECTED_SIZE) {
+        if (expectedSize > 0 && tmp.length() != expectedSize) {
             tmp.delete()
             throw IOException("backup size mismatch")
         }
@@ -451,8 +660,9 @@ object RuntimeInstaller {
         }
     }
 
-    fun delete(context: Context) {
+    fun deleteRuntime(context: Context) {
         LocalBackend.runtimeDir(context).deleteRecursively()
-        LocalBackend.runtimeMarker(context).delete()
+        LocalBackend.baseMarker(context).delete()
+        LocalBackend.hermesMarker(context).delete()
     }
 }

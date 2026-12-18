@@ -2,6 +2,7 @@ package com.m57.hermescontrol.ui.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -73,31 +74,37 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
     var dlTotal by remember { mutableStateOf(0L) }
     var dlSpeed by remember { mutableStateOf(0L) }
     var dlStatus by remember { mutableStateOf("") }
+    var dlSourcePref by remember { mutableStateOf(RuntimeInstaller.downloadSource(context)) }
+    var pypiPref by remember { mutableStateOf(RuntimeInstaller.pypiSource(context)) }
+    val baseReady = LocalBackend.isBaseInstalled(context)
     val runtimeReady = LocalBackend.isRuntimeInstalled(context)
-    val hasBackup = RuntimeInstaller.hasBackup(context)
+    val hasBaseBackup = RuntimeInstaller.hasBaseBackup(context)
     val installError = RuntimeInstaller.error ?: ""
 
-    fun runInstall(fromBackup: Boolean) {
-        if (installing) {
+    fun runHermes(target: String) {
+        if (updating || installing) {
             return
         }
+        if (!LocalBackend.isBaseInstalled(context)) {
+            message = "请先安装基础环境（上面的「安装运行环境」）"
+            return
+        }
+        updating = true
         installing = true
         progress = 0
         scope.launch {
+            message = "正在安装 Hermes " + target + "（下载源码 → 装依赖）…"
             val ok =
                 withContext(Dispatchers.IO) {
-                    if (fromBackup) {
-                        RuntimeInstaller.installFromBackup(context)
-                    } else {
-                        RuntimeInstaller.install(context)
-                    }
+                    RuntimeInstaller.installHermes(context, target)
                 }
             val err = RuntimeInstaller.error
             installing = false
+            updating = false
+            installedVer = HermesUpdater.installedVersion(context)
             state = LocalBackend.state
             if (ok) {
-                installedVer = HermesUpdater.installedVersion(context)
-                message = "运行时安装完成，正在启动后端…"
+                message = "Hermes " + target + " 安装完成，正在启动后端…"
                 busy = true
                 val who = withContext(Dispatchers.IO) { LocalBackend.runSuString(context, "id") }
                 val rootOk = who.contains("uid=0")
@@ -112,41 +119,49 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                 state = LocalBackend.state
                 message =
                     when (code) {
-                        0 -> "运行时安装完成，后端已启动"
-                        -2 -> "运行时安装完成（未找到运行时）"
-                        -4 -> "运行时安装完成，但还没获得 Root 权限，未启动；授权后点启动"
-                        -3 -> "运行时安装完成，但后端试了 5 次都没起来，看日志"
-                        else -> "运行时安装完成，但后端启动失败（rc=" + code + "），看日志"
+                        0 -> "Hermes " + target + " 已安装，后端已启动"
+                        -2 -> "Hermes 已安装（未找到运行时）"
+                        -4 -> "Hermes 已安装，但还没获得 Root 权限，未启动；授权后点启动"
+                        -3 -> "Hermes 已安装，但后端试了 5 次都没起来，看日志"
+                        else -> "Hermes 已安装，但后端启动失败（rc=" + code + "），看日志"
                     }
             } else {
                 message =
                     when {
-                        err == "已取消下载" -> "已取消，临时文件已清理"
-                        err != null -> "安装失败：" + err
-                        else -> "安装失败"
+                        err == "已取消" -> "已取消"
+                        err != null -> "Hermes 安装失败：" + err
+                        else -> "Hermes 安装失败"
                     }
             }
         }
     }
 
-    fun runUpdate(target: String) {
-        if (updating) {
+    fun runBase() {
+        if (installing) {
             return
         }
-        if (installedVer.isBlank()) {
-            message = "还没安装运行时（Hermes 跑在运行时环境里），请先安装运行时"
-            return
-        }
-        updating = true
+        installing = true
+        progress = 0
         scope.launch {
-            message = "正在从官方拉取 Hermes " + target + "…"
-            val out =
+            val ok =
                 withContext(Dispatchers.IO) {
-                    HermesUpdater.update(context, target)
+                    RuntimeInstaller.installBase(context)
                 }
-            installedVer = HermesUpdater.installedVersion(context)
-            message = if (out.isBlank()) "Hermes 已更新到 " + target else out.takeLast(200)
-            updating = false
+            val err = RuntimeInstaller.error
+            if (ok) {
+                message = "基础环境安装完成"
+                installing = false
+                installedVer = ""
+                runHermes(latestTag.ifBlank { "main" })
+            } else {
+                installing = false
+                message =
+                    when {
+                        err == "已取消" -> "已取消，临时文件已清理"
+                        err != null -> "基础环境安装失败：" + err
+                        else -> "基础环境安装失败"
+                    }
+            }
         }
     }
 
@@ -261,7 +276,7 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                                     message =
                                         when (code) {
                                             0 -> "后端已启动"
-                                            -2 -> "还没安装运行时，先点下面的「下载并安装运行时」"
+                                            -2 -> "还没安装好运行环境，先在上面安装"
                                             -3 -> "后端启动失败（试了 5 次都没就绪），看日志"
                                             else -> "启动失败（rc=" + code + "），看最下面的日志"
                                         }
@@ -291,7 +306,13 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
             }
 
             SectionCard {
-                Text("运行时", style = MaterialTheme.typography.titleMedium)
+                Text("运行环境（基础层）", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text =
+                        "Alpine + Python 3.14 + git/curl/uv（独立小包，与 Hermes 版本分开）",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 if (installing) {
                     ExpressiveLinearProgressIndicator(
                         progress = { progress / 100f },
@@ -316,80 +337,93 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                     Text(
                         text =
                             when {
-                                runtimeReady -> {
-                                    "运行时已安装"
+                                baseReady && runtimeReady -> {
+                                    "基础环境已安装，Hermes 已安装"
+                                }
+
+                                baseReady -> {
+                                    "基础环境已安装；Hermes 未安装（去下面选版本安装）"
                                 }
 
                                 installError.isNotBlank() -> {
                                     "上次失败：" + installError
                                 }
 
-                                hasBackup -> {
-                                    "检测到本地备份（约 420 MB），可直接解压安装"
+                                hasBaseBackup -> {
+                                    "检测到基础层备份，可直接安装（免下载）"
                                 }
 
                                 else -> {
-                                    "首次使用需要下载运行时（含 Python 3.14 与 Hermes 依赖），约 420 MB"
+                                    "首次使用需下载基础环境（约 100 MB）"
                                 }
                             },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        if (!runtimeReady) {
-                            if (hasBackup) {
-                                ExpressiveButton(onClick = { runInstall(true) }) { Text("解压安装") }
-                                ExpressiveTextButton(onClick = { runInstall(false) }) {
-                                    Text("重新下载")
-                                }
-                            } else {
-                                ExpressiveButton(onClick = { runInstall(false) }) {
-                                    Text(
-                                        if (installError.isNotBlank()) {
-                                            "重新下载（从零开始）"
-                                        } else {
-                                            "下载并安装运行时"
-                                        },
-                                    )
-                                }
-                            }
-                            if (hasBackup || installError.isNotBlank()) {
-                                ExpressiveTextButton(
-                                    onClick = {
-                                        scope.launch {
-                                            withContext(Dispatchers.IO) {
-                                                RuntimeInstaller.deleteBackup(context)
-                                            }
-                                            message = "已删除备份和临时文件"
+                        ExpressiveButton(
+                            onClick = { runBase() },
+                            enabled = !installing && !updating,
+                        ) {
+                            Text(
+                                if (baseReady) {
+                                    "重新安装基础环境"
+                                } else if (hasBaseBackup) {
+                                    "从备份安装"
+                                } else {
+                                    "安装运行环境"
+                                },
+                            )
+                        }
+                        if (hasBaseBackup || installError.isNotBlank()) {
+                            ExpressiveTextButton(
+                                onClick = {
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) {
+                                            RuntimeInstaller.deleteBackups(context)
                                         }
-                                    },
-                                ) { Text("删除备份") }
-                            }
-                        } else {
-                            ExpressiveTextButton(onClick = { runInstall(false) }) { Text("重新安装") }
+                                        message = "已删除基础层与源码备份"
+                                    }
+                                },
+                            ) { Text("删除备份") }
                         }
                     }
-                    if (hasBackup) {
-                        Text(
-                            text = "备份：" + RuntimeInstaller.backupFile(context).absolutePath,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                }
+                SourcePicker(
+                    title = "下载源",
+                    names = RuntimeInstaller.downloadSourceNames,
+                    selected = dlSourcePref,
+                    onSelect = { index ->
+                        RuntimeInstaller.setDownloadSource(context, index)
+                        dlSourcePref = index
+                        message = "下载源：" + RuntimeInstaller.downloadSourceNames[index]
+                    },
+                )
+                if (LocalBackend.isBaseInstalled(context)) {
+                    Text(
+                        text = "基础层版本：Python 3.14" + if (baseReady) " · 已安装" else "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (hasBaseBackup) {
+                    Text(
+                        text = "基础层备份：" + RuntimeInstaller.baseBackup(context).absolutePath,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
-
-            ProvidersCard(onMessage = { message = it })
 
             SectionCard {
                 Text("Hermes 版本", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    text = "只更新 Hermes 本体（从官方 GitHub 按所选版本拉取），不重新下载运行时",
+                    text = "独立下载官方源码（官方 GitHub / 镜像可选）+ uv sync 依赖；不动基础层",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    text = "当前版本：" + installedVer.ifBlank { "未安装运行时" },
+                    text = "当前版本：" + installedVer.ifBlank { "未安装 Hermes" },
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -399,6 +433,19 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+                if (updating) {
+                    ExpressiveLinearProgressIndicator(
+                        progress = { progress / 100f },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (dlStatus.isNotBlank()) {
+                        Text(
+                            text = dlStatus,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     ExpressiveTextButton(
@@ -424,7 +471,7 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                                             }
 
                                             installedVer.isBlank() -> {
-                                                "最新发布：" + latest.tag + "（当前未安装）"
+                                                "最新发布：" + latest.tag + "（未安装 Hermes）"
                                             }
 
                                             latest.tag == "v" + installedVer -> {
@@ -441,12 +488,12 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                         enabled = !checkingVersion,
                     ) { Text(if (checkingVersion) "检查中…" else "检查更新") }
                     ExpressiveTextButton(
-                        onClick = { runUpdate(latestTag.ifBlank { "main" }) },
-                        enabled = !updating,
-                    ) { Text(if (updating) "更新中…" else "更新到最新版") }
+                        onClick = { runHermes(latestTag.ifBlank { "main" }) },
+                        enabled = !updating && !installing,
+                    ) { Text(if (updating) "安装中…" else "安装 / 更新到最新版") }
                     ExpressiveTextButton(
                         onClick = {
-                            if (!updating) {
+                            if (!updating && !installing) {
                                 showVersions = true
                                 if (versions.isEmpty()) {
                                     loadingVersions = true
@@ -461,15 +508,27 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                                 }
                             }
                         },
-                        enabled = !updating,
+                        enabled = !updating && !installing,
                     ) { Text("选择版本") }
                 }
+                SourcePicker(
+                    title = "PyPI 依赖源",
+                    names = RuntimeInstaller.pypiSourceNames,
+                    selected = pypiPref,
+                    onSelect = { index ->
+                        RuntimeInstaller.setPypiSource(context, index)
+                        pypiPref = index
+                        message = "PyPI 源：" + RuntimeInstaller.pypiSourceNames[index]
+                    },
+                )
             }
+
+            ProvidersCard(onMessage = { message = it })
 
             SectionCard {
                 Text("诊断与日志", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    text = "启动脚本、root 命令的输出都记在这里",
+                    text = "安装、启动、root 命令的输出都记在这里",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -550,7 +609,7 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                                         .padding(vertical = 8.dp)
                                         .clickable {
                                             showVersions = false
-                                            runUpdate(item)
+                                            runHermes(item)
                                         },
                             )
                         }
@@ -561,6 +620,32 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                 ExpressiveTextButton(onClick = { showVersions = false }) { Text("取消") }
             },
         )
+    }
+}
+
+@Composable
+private fun SourcePicker(
+    title: String,
+    names: List<String>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            text = title + "：" + names.getOrElse(selected) { "" } + "（选中打 ✓）",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            names.forEachIndexed { index, name ->
+                ExpressiveTextButton(onClick = { onSelect(index) }) {
+                    Text(if (index == selected) name + " ✓" else name)
+                }
+            }
+        }
     }
 }
 

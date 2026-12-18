@@ -90,16 +90,22 @@ object LocalBackend {
 
     fun binDir(context: Context): File = File(context.filesDir, "bin")
 
-    fun runtimeMarker(context: Context): File = File(context.filesDir, "runtime.ok")
+    fun baseMarker(context: Context): File = File(context.filesDir, "base.ok")
+
+    fun hermesMarker(context: Context): File = File(context.filesDir, "hermes.ok")
+
+    fun isBaseInstalled(context: Context): Boolean = baseMarker(context).exists()
+
+    fun isHermesInstalled(context: Context): Boolean = hermesMarker(context).exists()
 
     fun isRuntimeInstalled(context: Context): Boolean {
         val rootfs = File(runtimeDir(context), "rootfs")
         if (!rootfs.isDirectory) {
             return false
         }
-        // 只有一次完整解压（su tar rc=0 或全量普通解压）成功后才写 runtime.ok，
+        // 需要基础层（base）与 Hermes（源码+依赖）两个标记都在才算可用；
         // 半残的旧目录没有标记，会被判为未安装。
-        return runtimeMarker(context).exists()
+        return baseMarker(context).exists() && hermesMarker(context).exists()
     }
 
     fun httpStatus(
