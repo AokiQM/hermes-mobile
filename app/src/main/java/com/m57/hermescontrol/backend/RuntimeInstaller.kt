@@ -381,9 +381,10 @@ object RuntimeInstaller {
         val mounts =
             "printf 'nameserver 223.5.5.5\nnameserver 1.1.1.1\n' > '" + rfs + "/etc/resolv.conf' " +
                 "2>/dev/null; " +
-                "mount --bind /dev '" + rfs + "/dev' 2>/dev/null; " +
+                "mount /dev '" + rfs + "/dev' 2>/dev/null; " +
                 "mount -t proc proc '" + rfs + "/proc' 2>/dev/null; " +
-                "mount -t sysfs sys '" + rfs + "/sys' 2>/dev/null; "
+                "mount -t sysfs sys '" + rfs + "/sys' 2>/dev/null; " +
+                "if [ ! -e '" + rfs + "/dev/null' ]; then echo WARN_MOUNT_DEV_FAILED; fi; "
         val inner = "cd /opt/hermes && uv sync --frozen --no-dev 2>&1"
         val cmd =
             mounts +

@@ -7,7 +7,7 @@ RFS="$R/rootfs"
 [ -n "$V" ] || V=main
 [ -f "$RFS/bin/busybox" ] || { echo "runtime missing"; exit 2; }
 printf 'nameserver 223.5.5.5\nnameserver 1.1.1.1\n' > "$RFS/etc/resolv.conf" 2>/dev/null
-mount --bind /dev "$RFS/dev" 2>/dev/null
+mount /dev "$RFS/dev" 2>/dev/null
 mount -t proc proc "$RFS/proc" 2>/dev/null
 mount -t sysfs sys "$RFS/sys" 2>/dev/null
 export V

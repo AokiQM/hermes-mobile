@@ -248,7 +248,7 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                                 busy = false
                             }
                         },
-                        enabled = !busy,
+                        enabled = !busy && !installing && !updating,
                     ) { Text("刷新") }
                     ExpressiveButton(
                         onClick = {
@@ -285,7 +285,7 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                                 busy = false
                             }
                         },
-                        enabled = !busy && state != LocalBackend.State.RUNNING,
+                        enabled = !busy && !installing && !updating && state != LocalBackend.State.RUNNING,
                     ) { Text("启动") }
                     ExpressiveOutlinedButton(
                         onClick = {
@@ -300,7 +300,7 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                                 busy = false
                             }
                         },
-                        enabled = !busy && state == LocalBackend.State.RUNNING,
+                        enabled = !busy && !installing && !updating && state == LocalBackend.State.RUNNING,
                     ) { Text("停止") }
                 }
             }
