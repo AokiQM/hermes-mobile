@@ -375,23 +375,27 @@ object RuntimeInstaller {
         rootfs: File,
         indexUrl: String,
     ): Pair<Int, String> {
-        val inner =
-            "export PATH=/opt/venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin; " +
-                "export HOME=/root; " +
-                "export UV_PROJECT_ENVIRONMENT=/opt/venv; " +
-                "export UV_INDEX_URL=\"" + indexUrl + "\"; " +
-                "export UV_DEFAULT_INDEX=\"" + indexUrl + "\"; " +
-                "export UV_PYTHON_DOWNLOADS=never; " +
-                "export UV_LINK_MODE=copy; " +
-                "cd /opt/hermes && uv sync --frozen --no-dev 2>&1"
-        // chroot 里必须挂上 /dev（没有 /dev/null 时 uv 无法探测 Python 解释器，会报
-        // “Could not detect either glibc version nor musl libc version”）以及 /proc /sys。
         val rfs = rootfs.absolutePath
+        // chroot 里需要：resolv.conf（否则 DNS 解析失败）、/dev（没 /dev/null 时 uv 探测
+        // Python 会失败）、/proc /sys；并用 env -i 清掉宿主环境变量（XDG/TMPDIR 等）避免污染。
         val mounts =
-            "mount --bind /dev '" + rfs + "/dev' 2>/dev/null; " +
+            "printf 'nameserver 223.5.5.5\nnameserver 1.1.1.1\n' > '" + rfs + "/etc/resolv.conf' " +
+                "2>/dev/null; " +
+                "mount --bind /dev '" + rfs + "/dev' 2>/dev/null; " +
                 "mount -t proc proc '" + rfs + "/proc' 2>/dev/null; " +
                 "mount -t sysfs sys '" + rfs + "/sys' 2>/dev/null; "
-        val res = LocalBackend.runSuResult(context, mounts + "chroot '" + rfs + "' /bin/sh -c '" + inner + "'")
+        val inner = "cd /opt/hermes && uv sync --frozen --no-dev 2>&1"
+        val cmd =
+            mounts +
+                "chroot '" + rfs + "' /usr/bin/env -i " +
+                "PATH=/opt/venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin " +
+                "HOME=/root TMPDIR=/tmp " +
+                "UV_PROJECT_ENVIRONMENT=/opt/venv " +
+                "UV_INDEX_URL=\"" + indexUrl + "\" " +
+                "UV_DEFAULT_INDEX=\"" + indexUrl + "\" " +
+                "UV_PYTHON_DOWNLOADS=never " +
+                "/bin/sh -c '" + inner + "'"
+        val res = LocalBackend.runSuResult(context, cmd)
         return Pair(res.code, res.output)
     }
 
