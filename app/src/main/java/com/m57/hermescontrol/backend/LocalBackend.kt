@@ -147,7 +147,7 @@ object LocalBackend {
             bin.mkdirs()
         }
         File(context.filesDir, "token").writeText(token(context))
-        for (name in listOf("boot.sh", "stop.sh", "update.sh")) {
+        for (name in listOf("boot.sh", "stop.sh", "update.sh", "deps_install.sh")) {
             val source = context.assets.open("backend/" + name)
             val text =
                 source.bufferedReader().use {

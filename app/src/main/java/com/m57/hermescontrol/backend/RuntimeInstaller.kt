@@ -340,6 +340,8 @@ object RuntimeInstaller {
         context: Context,
         rootfs: File,
     ): Pair<Int, String> {
+        LocalBackend.ensureScripts(context)
+        val script = LocalBackend.scriptFile(context, "deps_install.sh")
         val preferred = pypiSource(context)
         val order =
             if (preferred in 1..PYPI_SOURCES.size) {
@@ -351,53 +353,28 @@ object RuntimeInstaller {
                     if (ms[index] < 0) Long.MAX_VALUE else ms[index]
                 }
             }
-        var last: Pair<Int, String> = -1 to ""
+        var last: Pair<Int, String> = Pair(-1, "")
         for (index in order) {
             if (cancelRequested) {
-                return -1 to "cancelled"
+                return Pair(-1, "cancelled")
             }
             val name = PYPI_SOURCES[index].first
             val url = PYPI_SOURCES[index].second
-            status = "uv sync · PyPI " + name
-            LocalBackend.log(context, "uv sync using pypi " + name + " -> " + url)
-            val res = runUvSync(context, rootfs, url)
-            LocalBackend.log(context, "uv sync " + name + " rc=" + res.first)
-            if (res.first == 0) {
-                return res
+            status = "安装依赖 · PyPI " + name
+            LocalBackend.log(context, "deps install via pypi " + name + " -> " + url)
+            val res =
+                LocalBackend.runSuResult(
+                    context,
+                    "sh '" + script.absolutePath + "' '" + rootfs.absolutePath + "' '" + url + "'",
+                )
+            LocalBackend.log(context, "deps install " + name + " rc=" + res.code)
+            if (res.code == 0) {
+                return Pair(res.code, res.output)
             }
-            last = res
+            LocalBackend.log(context, "deps install " + name + " tail: " + res.output.takeLast(400))
+            last = Pair(res.code, res.output)
         }
         return last
-    }
-
-    private fun runUvSync(
-        context: Context,
-        rootfs: File,
-        indexUrl: String,
-    ): Pair<Int, String> {
-        val rfs = rootfs.absolutePath
-        // chroot 里需要：resolv.conf（否则 DNS 解析失败）、/dev（没 /dev/null 时 uv 探测
-        // Python 会失败）、/proc /sys；并用 env -i 清掉宿主环境变量（XDG/TMPDIR 等）避免污染。
-        val mounts =
-            "printf 'nameserver 223.5.5.5\nnameserver 1.1.1.1\n' > '" + rfs + "/etc/resolv.conf' " +
-                "2>/dev/null; " +
-                "mount /dev '" + rfs + "/dev' 2>/dev/null; " +
-                "mount -t proc proc '" + rfs + "/proc' 2>/dev/null; " +
-                "mount -t sysfs sys '" + rfs + "/sys' 2>/dev/null; " +
-                "if [ ! -e '" + rfs + "/dev/null' ]; then echo WARN_MOUNT_DEV_FAILED; fi; "
-        val inner = "cd /opt/hermes && uv sync --frozen --no-dev 2>&1"
-        val cmd =
-            mounts +
-                "chroot '" + rfs + "' /usr/bin/env -i " +
-                "PATH=/opt/venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin " +
-                "HOME=/root TMPDIR=/tmp " +
-                "UV_PROJECT_ENVIRONMENT=/opt/venv " +
-                "UV_INDEX_URL=\"" + indexUrl + "\" " +
-                "UV_DEFAULT_INDEX=\"" + indexUrl + "\" " +
-                "UV_PYTHON_DOWNLOADS=never " +
-                "/bin/sh -c '" + inner + "'"
-        val res = LocalBackend.runSuResult(context, cmd)
-        return Pair(res.code, res.output)
     }
 
     // ---------- 下载 ----------
