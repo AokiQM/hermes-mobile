@@ -16,35 +16,35 @@ jobs:
         uses: docker/setup-qemu-action@v3
         with:
           platforms: arm64
-      - name: alpine
+      - name: build-deps-in-alpine-py314
         run: |
-          wget -q -O alpine.tar.gz https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/aarch64/alpine-minirootfs-3.21.0-aarch64.tar.gz
-          mkdir -p runtime/rootfs
-          sudo tar -xzf alpine.tar.gz -C runtime/rootfs
-      - name: install
-        run: |
-          sudo cp /etc/resolv.conf runtime/rootfs/etc/resolv.conf || true
-          sudo mount --bind /dev runtime/rootfs/dev
-          sudo mount -t proc proc runtime/rootfs/proc
-          sudo mount -t sysfs sys runtime/rootfs/sys
-          trap 'sudo umount -l runtime/rootfs/sys runtime/rootfs/proc runtime/rootfs/dev 2>/dev/null || true' EXIT
-          sudo chroot runtime/rootfs /bin/sh -c '
-
-            apk add --no-cache python3 py3-pip git bash uv curl || apk add --no-cache python3 py3-pip git bash curl
-            if [ ! -x /usr/bin/uv ]; then pip3 install --break-system-packages uv || true; fi
-            UV=$(command -v uv || echo /usr/bin/uv)
+          docker run --name hermes-build --platform linux/arm64 python:3.14-alpine sh -c '
+            set -e
+            apk add --no-cache git bash curl build-base libffi-dev openssl-dev
+            python3 -m pip install --no-cache-dir uv
             git clone --depth 1 https://github.com/NousResearch/hermes-agent.git /opt/hermes
-            $UV venv /opt/venv --python python3
-            $UV pip install --python /opt/venv/bin/python -e /opt/hermes
-            /opt/venv/bin/hermes --version || true
+            uv venv /opt/venv --python /usr/local/bin/python3
+            uv pip install --python /opt/venv/bin/python -e /opt/hermes
+            /opt/venv/bin/python -c "import hermes_cli, ruamel.yaml, openai, httpx, fastapi, uvicorn; print(\"DEPS_OK\")"
+            /opt/venv/bin/python -c "import sys; print(sys.version)"
+            /opt/venv/bin/hermes --version
           '
       - name: pack
         run: |
+          docker export hermes-build > /tmp/rootfs.tar
+          mkdir -p runtime/rootfs
+          sudo tar -xf /tmp/rootfs.tar -C runtime/rootfs
           sudo tar -czf runtime.tar.gz -C runtime .
           ls -l runtime.tar.gz
+          sha256sum runtime.tar.gz
+      - name: verify-chroot
+        run: |
+          sudo mount --bind /dev runtime/rootfs/dev
+          sudo mount -t proc proc runtime/rootfs/proc
+          sudo chroot runtime/rootfs /bin/sh -c 'export PATH=/opt/venv/bin:/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin; /opt/venv/bin/python -c "import hermes_cli, ruamel.yaml, openai; print(\"VERIFY_OK\")"; /opt/venv/bin/hermes --version'
       - name: release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release view runtime-1 --repo AokiQM/hermes-mobile >/dev/null 2>&1 || gh release create runtime-1 --repo AokiQM/hermes-mobile --title runtime-1 --notes "Hermes runtime bundle (alpine + python + hermes)"
+          gh release view runtime-1 --repo AokiQM/hermes-mobile >/dev/null 2>&1 || gh release create runtime-1 --repo AokiQM/hermes-mobile --title runtime-1 --notes "Hermes runtime bundle (alpine + python 3.14 + hermes + deps)"
           gh release upload runtime-1 runtime.tar.gz --repo AokiQM/hermes-mobile --clobber
