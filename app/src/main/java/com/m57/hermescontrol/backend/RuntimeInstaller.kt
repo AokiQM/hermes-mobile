@@ -219,8 +219,6 @@ object RuntimeInstaller {
         runtime: File,
     ): Boolean {
         status = "解压中…"
-        // 不用 su 解压（会留下 root 属主文件）。旧目录清不掉时直接改名挪开：
-        // 父目录（filesDir）归 App 所有，改名不需要旧目录里文件的权限。
         // 旧版 runtime 目录（可能残留 root 属主文件）尽量一并清掉
         val legacy = File(context.filesDir, "runtime")
         if (legacy.exists()) {
@@ -248,9 +246,28 @@ object RuntimeInstaller {
             return false
         }
         runtime.mkdirs()
+        // 优先用 su 解压：tar 里有硬链接条目，普通 App 身份会被内核拒绝（Permission denied）；
+        // root 则无此限制。只有 su 不可用时才降级普通身份。
+        val su =
+            LocalBackend.runSuResult(
+                context,
+                "/system/bin/tar -xzf '" + tar.absolutePath + "' -C '" + runtime.absolutePath + "'",
+            )
+        if (su.code == 0 && LocalBackend.isRuntimeInstalled(context)) {
+            return true
+        }
+        LocalBackend.log(context, "install: su tar rc=" + su.code + " out=" + su.output.take(200))
+        runtime.deleteRecursively()
+        if (runtime.exists()) {
+            val stale = File(context.filesDir, "runtime.stale." + System.currentTimeMillis())
+            runtime.renameTo(stale)
+        }
+        runtime.mkdirs()
         val plain = extractPlain(tar, runtime)
         if (plain.first != 0) {
-            error = "解压失败（rc=" + plain.first + "）：" + plain.second.takeLast(160)
+            error =
+                "解压失败（su rc=" + su.code + "，普通 rc=" + plain.first + "）：" +
+                    plain.second.takeLast(160)
             LocalBackend.log(context, "install: plain tar failed: " + plain.second.take(300))
             return false
         }
