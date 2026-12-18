@@ -280,6 +280,7 @@ object RuntimeInstaller {
                     LocalBackend.log(context, "hermes: src backup failed: " + e)
                 }
             }
+            progress = 40
             status = "解压 Hermes 源码…"
             val extractCmd =
                 "cd '" + File(rootfs, "opt").absolutePath + "' && rm -rf hermes tmp_h && mkdir -p tmp_h && " +
@@ -297,7 +298,7 @@ object RuntimeInstaller {
                 running = false
                 return false
             }
-            progress = 0
+            progress = 50
             downloadedBytes = 0
             totalBytes = 0
             status = "安装 Python 依赖（uv sync）…"
