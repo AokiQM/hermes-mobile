@@ -32,7 +32,7 @@ class FileToolBubbleTest {
         composeRule.onNodeWithText("Read Main.kt L1-2", substring = true).performClick()
         composeRule.onNodeWithTag("file_view_card", useUnmergedTree = true).assertExists()
         composeRule.onNodeWithText("/repo/src/Main.kt", useUnmergedTree = true).assertExists()
-        composeRule.onNodeWithText("3 lines", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithText("3 行", useUnmergedTree = true).assertExists()
     }
 
     @Test
@@ -53,7 +53,7 @@ class FileToolBubbleTest {
         composeRule.onNodeWithText("Config.json", substring = true).performClick()
         composeRule.onNodeWithTag("file_view_card", useUnmergedTree = true).assertExists()
         composeRule.onNodeWithText("/repo/src/Config.json", useUnmergedTree = true).assertExists()
-        composeRule.onNodeWithText("3 lines", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithText("3 行", useUnmergedTree = true).assertExists()
     }
 
     @Test

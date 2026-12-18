@@ -34,8 +34,8 @@ class FileViewCardTest {
 
         composeTestRule.onNodeWithTag("file_view_card").assertIsDisplayed()
         composeTestRule.onNodeWithText("src/main/Test.kt").assertIsDisplayed()
-        composeTestRule.onNodeWithText("2 lines").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Show full file (2 lines)").assertDoesNotExist()
+        composeTestRule.onNodeWithText("2 行").assertIsDisplayed()
+        composeTestRule.onNodeWithText("展开全文（2 行）").assertDoesNotExist()
 
         composeTestRule.onNodeWithTag("file_view_card").assertIsDisplayed()
     }
@@ -52,11 +52,11 @@ class FileViewCardTest {
             )
         }
 
-        composeTestRule.onNodeWithText("Show full file (25 lines)").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Show full file (25 lines)").performClick()
-        composeTestRule.onNodeWithText("Collapse file").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Collapse file").performClick()
-        composeTestRule.onNodeWithText("Show full file (25 lines)").assertIsDisplayed()
+        composeTestRule.onNodeWithText("展开全文（25 行）").assertIsDisplayed()
+        composeTestRule.onNodeWithText("展开全文（25 行）").performClick()
+        composeTestRule.onNodeWithText("收起文件").assertIsDisplayed()
+        composeTestRule.onNodeWithText("收起文件").performClick()
+        composeTestRule.onNodeWithText("展开全文（25 行）").assertIsDisplayed()
     }
 
     @Test

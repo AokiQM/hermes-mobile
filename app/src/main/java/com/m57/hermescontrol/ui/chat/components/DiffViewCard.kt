@@ -199,7 +199,7 @@ fun DiffViewCard(
         totalLines = parsed.lines.size,
         isExpanded = expanded,
         onToggleExpand = { expanded = !expanded },
-        expandLabel = "Show full diff (${parsed.lines.size} lines)",
+        expandLabel = "展开完整 diff（${parsed.lines.size} 行）",
         collapseLabel = "Collapse diff",
     ) {
         val verticalScrollModifier =
@@ -309,8 +309,8 @@ fun FileViewCard(
         totalLines = lines.size,
         isExpanded = expanded,
         onToggleExpand = { expanded = !expanded },
-        expandLabel = "Show full file (${lines.size} lines)",
-        collapseLabel = "Collapse file",
+        expandLabel = "展开全文（${lines.size} 行）",
+        collapseLabel = "收起文件",
     ) {
         val verticalScrollModifier =
             if (expanded) {

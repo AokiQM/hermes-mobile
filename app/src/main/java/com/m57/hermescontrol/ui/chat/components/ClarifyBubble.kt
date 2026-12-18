@@ -292,7 +292,7 @@ fun ClarifyBubble(
                     Text(if (isBatch) "全部提交" else "发送")
                 }
                 TextButton(onClick = onDismiss) {
-                    Text("关闭")
+                    Text(stringResource(R.string.chat_dismiss))
                 }
             }
         }
