@@ -64,7 +64,6 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
     var checkingVersion by remember { mutableStateOf(false) }
     var updating by remember { mutableStateOf(false) }
     var showVersions by remember { mutableStateOf(false) }
-    var pendingUpdate by remember { mutableStateOf("") }
     var versions by remember { mutableStateOf(listOf<String>()) }
     var loadingVersions by remember { mutableStateOf(false) }
     var logText by remember { mutableStateOf("") }
@@ -120,56 +119,25 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
         }
     }
 
-    fun startUpdate(target: String) {
-        if (updating) {
-            return
-        }
-        updating = true
-        scope.launch {
-            var ok = true
-            if (installedVer.isBlank()) {
-                installing = true
-                progress = 0
-                message = "先安装运行时，再更新到 " + target + "…"
-                ok =
-                    withContext(Dispatchers.IO) {
-                        if (RuntimeInstaller.hasBackup(context)) {
-                            RuntimeInstaller.installFromBackup(context)
-                        } else {
-                            RuntimeInstaller.install(context)
-                        }
-                    }
-                installing = false
-                val err = RuntimeInstaller.error
-                if (ok) {
-                    installedVer = HermesUpdater.installedVersion(context)
-                    state = LocalBackend.state
-                } else {
-                    message = "安装失败：" + (err ?: "")
-                }
-            }
-            if (ok) {
-                message = "正在更新到 " + target + "…"
-                val out =
-                    withContext(Dispatchers.IO) {
-                        HermesUpdater.update(context, target)
-                    }
-                installedVer = HermesUpdater.installedVersion(context)
-                message = if (out.isBlank()) "已更新到 " + target else out.takeLast(200)
-            }
-            updating = false
-        }
-    }
-
     fun runUpdate(target: String) {
         if (updating) {
             return
         }
-        if (installedVer.isBlank() && !RuntimeInstaller.hasBackup(context)) {
-            pendingUpdate = target
+        if (installedVer.isBlank()) {
+            message = "还没安装运行时（Hermes 跑在运行时环境里），请先安装运行时"
             return
         }
-        startUpdate(target)
+        updating = true
+        scope.launch {
+            message = "正在从官方拉取 Hermes " + target + "…"
+            val out =
+                withContext(Dispatchers.IO) {
+                    HermesUpdater.update(context, target)
+                }
+            installedVer = HermesUpdater.installedVersion(context)
+            message = if (out.isBlank()) "Hermes 已更新到 " + target else out.takeLast(200)
+            updating = false
+        }
     }
 
     LaunchedEffect(state, message) {
@@ -373,6 +341,11 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
             SectionCard {
                 Text("Hermes 版本", style = MaterialTheme.typography.titleMedium)
                 Text(
+                    text = "只更新 Hermes 本体（从官方 GitHub 按所选版本拉取），不重新下载运行时",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
                     text = "当前版本：" + installedVer.ifBlank { "未安装运行时" },
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
@@ -509,31 +482,6 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                 }
             }
         }
-    }
-
-    if (pendingUpdate.isNotBlank()) {
-        AlertDialog(
-            onDismissRequest = { pendingUpdate = "" },
-            title = { Text("需要先安装运行时") },
-            text = {
-                Text(
-                    "更新到 " + pendingUpdate +
-                        " 需要先下载并安装运行时（约 291 MB），装完会自动更新到该版本。",
-                )
-            },
-            confirmButton = {
-                ExpressiveButton(
-                    onClick = {
-                        val target = pendingUpdate
-                        pendingUpdate = ""
-                        startUpdate(target)
-                    },
-                ) { Text("继续") }
-            },
-            dismissButton = {
-                ExpressiveTextButton(onClick = { pendingUpdate = "" }) { Text("取消") }
-            },
-        )
     }
 
     if (showVersions) {
