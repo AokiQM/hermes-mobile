@@ -45,6 +45,7 @@ import com.m57.hermescontrol.ui.chat.components.ConnectionSetupSheet
 import com.m57.hermescontrol.ui.common.EmptyState
 import com.m57.hermescontrol.ui.common.ErrorState
 import com.m57.hermescontrol.ui.common.LoadingState
+import com.m57.hermescontrol.ui.common.rememberUiTranslation
 import com.m57.hermescontrol.util.ConnectorUrlValidator
 import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
 import com.m57.hermescontrol.ui.common.ExpressiveOutlinedButton as OutlinedButton
@@ -125,7 +126,7 @@ fun AccountConnectorsBody(
                                 verticalArrangement = Arrangement.spacedBy(spacing.sm),
                             ) {
                                 Text(connector.name, style = MaterialTheme.typography.titleMedium)
-                                if (connector.description.isNotBlank()) Text(connector.description)
+                                if (connector.description.isNotBlank()) Text(rememberUiTranslation(connector.description))
                                 Text(
                                     current?.connectionStatus
                                         ?: stringResource(R.string.account_connectors_not_connected),
@@ -200,7 +201,7 @@ fun AccountConnectorsBody(
                                                         stringResource(R.string.account_connectors_policy_locked),
                                                     )
                                                 }
-                                                Text(tool.description, style = MaterialTheme.typography.bodySmall)
+                                                Text(rememberUiTranslation(tool.description), style = MaterialTheme.typography.bodySmall)
                                                 Text(tool.facet, style = MaterialTheme.typography.labelSmall)
                                             }
                                         }

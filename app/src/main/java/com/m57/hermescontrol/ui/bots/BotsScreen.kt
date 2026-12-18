@@ -94,6 +94,7 @@ import com.m57.hermescontrol.ui.common.NavIcon
 import com.m57.hermescontrol.ui.common.SkeletonListState
 import com.m57.hermescontrol.ui.common.ToastEffect
 import com.m57.hermescontrol.ui.common.extractInitials
+import com.m57.hermescontrol.ui.common.rememberUiTranslation
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
@@ -704,7 +705,7 @@ private fun GroupSectionHeader(
         }
         if (hint != null) {
             Text(
-                text = hint,
+                text = rememberUiTranslation(hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 2.dp),

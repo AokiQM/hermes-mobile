@@ -42,6 +42,7 @@ import com.m57.hermescontrol.ui.common.HermesScaffold
 import com.m57.hermescontrol.ui.common.NavIcon
 import com.m57.hermescontrol.ui.common.StatusBadge
 import com.m57.hermescontrol.ui.common.StatusBadgeType
+import com.m57.hermescontrol.ui.common.rememberUiTranslation
 import com.m57.hermescontrol.ui.common.toDetailRows
 import com.m57.hermescontrol.ui.common.toneForStatus
 import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
@@ -313,7 +314,7 @@ private fun PluginSettingFieldRow(
             if (field.description.isNotBlank()) {
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = field.description,
+                    text = rememberUiTranslation(field.description),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

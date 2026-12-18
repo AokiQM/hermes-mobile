@@ -195,7 +195,7 @@ private fun ConfigContent(
                         modifier = Modifier.padding(end = 4.dp),
                     )
                     Text(
-                        if (state.yamlMode) "Form" else "YAML",
+                        if (state.yamlMode) "表单" else "YAML",
                         fontWeight = FontWeight.Medium,
                     )
                 }
@@ -481,9 +481,9 @@ private fun FormEditor(
                     Text(
                         text =
                             if (isSearching) {
-                                "No settings match your search."
+                                "没有匹配的设置项。"
                             } else {
-                                "No fields in this category."
+                                "这个分类下没有选项。"
                             },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

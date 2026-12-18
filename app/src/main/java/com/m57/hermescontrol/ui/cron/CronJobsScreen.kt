@@ -81,6 +81,7 @@ import com.m57.hermescontrol.ui.common.ToastEffect
 import com.m57.hermescontrol.ui.common.listContentPadding
 import com.m57.hermescontrol.ui.common.listItemSpacing
 import com.m57.hermescontrol.ui.common.rememberSyncedTextFieldState
+import com.m57.hermescontrol.ui.common.rememberUiTranslation
 import com.m57.hermescontrol.util.CronExpressionFormatter
 import com.m57.hermescontrol.ui.common.ExpressiveCircularProgressIndicator as CircularProgressIndicator
 import com.m57.hermescontrol.ui.common.ExpressiveIconButton as IconButton
@@ -657,7 +658,7 @@ fun CronJobEditorDialog(
                             )
                             blueprint?.let {
                                 Text(
-                                    text = it.description,
+                                    text = rememberUiTranslation(it.description),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

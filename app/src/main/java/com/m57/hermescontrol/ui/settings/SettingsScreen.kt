@@ -60,6 +60,7 @@ import com.m57.hermescontrol.ui.chat.label
 import com.m57.hermescontrol.ui.common.HermesScaffold
 import com.m57.hermescontrol.ui.common.NavIcon
 import com.m57.hermescontrol.ui.common.languageLabel
+import com.m57.hermescontrol.ui.common.rememberUiTranslation
 import com.m57.hermescontrol.ui.settings.components.KO_FI_URL
 import com.m57.hermescontrol.ui.settings.components.SettingsGroupHeader
 import com.m57.hermescontrol.ui.settings.components.label
@@ -182,7 +183,7 @@ internal fun SettingsCategoryCard(
                     row.summary?.let { summary ->
                         {
                             Text(
-                                text = summary,
+                                text = rememberUiTranslation(summary),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
