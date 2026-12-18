@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -52,6 +53,15 @@ private val PROVIDER_PRESETS =
         ProviderPreset("DeepSeek", "https://api.deepseek.com/v1"),
         ProviderPreset("OpenRouter", "https://openrouter.ai/api/v1"),
         ProviderPreset("硅基流动", "https://api.siliconflow.cn/v1"),
+        ProviderPreset("阿里百炼", "https://dashscope.aliyuncs.com/compatible-mode/v1"),
+        ProviderPreset("智谱 GLM", "https://open.bigmodel.cn/api/paas/v4"),
+        ProviderPreset("Kimi", "https://api.moonshot.cn/v1"),
+        ProviderPreset("百度千帆", "https://qianfan.baidubce.com/v2"),
+        ProviderPreset("火山方舟", "https://ark.cn-beijing.volces.com/api/v3"),
+        ProviderPreset("xAI Grok", "https://api.x.ai/v1"),
+        ProviderPreset("Gemini", "https://generativelanguage.googleapis.com/v1beta/openai"),
+        ProviderPreset("腾讯混元", "https://api.hunyuan.cloud.tencent.com/v1"),
+        ProviderPreset("自定义", ""),
     )
 
 private fun maskKey(key: String): String {
@@ -83,7 +93,10 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
     var showKey by remember { mutableStateOf(false) }
     var fetching by remember { mutableStateOf(false) }
     var fetchStatus by remember { mutableStateOf("") }
+    var dialogTesting by remember { mutableStateOf(false) }
+    var dialogTest by remember { mutableStateOf<TestResult?>(null) }
     var modelOptions by remember { mutableStateOf(listOf<String>()) }
+    var modelQuery by remember { mutableStateOf("") }
     val active = providers.firstOrNull { it.id == activeId } ?: providers.firstOrNull()
 
     fun openEditor(provider: Provider?) {
@@ -94,7 +107,9 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
         formModel = provider?.model ?: ""
         fetchStatus = ""
         showKey = false
+        dialogTest = null
         modelOptions = emptyList()
+        modelQuery = ""
         dialogOpen = true
     }
 
@@ -113,7 +128,7 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
             )
         } else {
             Text(
-                text = "还没有配置供应商，点下面「添加供应商」填一个中转站或官方 API。",
+                text = "还没有配置供应商，点下面「添加供应商」选一个厂商填 API Key 就行。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -128,7 +143,7 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = provider.name,
+                        text = provider.name.ifBlank { "未命名" },
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -137,16 +152,18 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
                     }
                 }
                 Text(
-                    text = provider.model.ifBlank { "未填模型" } + " · " + provider.baseUrl,
+                    text = "模型 " + provider.model.ifBlank { "未填" },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "API Key " + maskKey(provider.apiKey),
+                    text = provider.baseUrl + " · Key " + maskKey(provider.apiKey),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (!isActive) {
@@ -220,19 +237,27 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    Text(
+                        text = "厂商（点一下自动填地址）",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         PROVIDER_PRESETS.forEach { preset ->
+                            val picked = formBase == preset.baseUrl && preset.baseUrl.isNotBlank()
                             ExpressiveTextButton(
                                 onClick = {
                                     formBase = preset.baseUrl
-                                    if (formName.isBlank()) {
-                                        formName = preset.name
+                                    val autoName =
+                                        formName.isBlank() || PROVIDER_PRESETS.any { it.name == formName }
+                                    if (autoName) {
+                                        formName = if (preset.baseUrl.isBlank()) "" else preset.name
                                     }
                                 },
-                            ) { Text(preset.name) }
+                            ) { Text(if (picked) preset.name + " ✓" else preset.name) }
                         }
                     }
                     OutlinedTextField(
@@ -246,7 +271,7 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
                     OutlinedTextField(
                         value = formBase,
                         onValueChange = { formBase = it },
-                        label = { Text("Base URL") },
+                        label = { Text("API 地址（Base URL）") },
                         placeholder = { Text("https://api.example.com/v1") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
@@ -254,7 +279,7 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
                     OutlinedTextField(
                         value = formKey,
                         onValueChange = { formKey = it },
-                        label = { Text("API Key") },
+                        label = { Text("API 密钥") },
                         singleLine = true,
                         visualTransformation =
                             if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
@@ -263,17 +288,20 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
                     OutlinedTextField(
                         value = formModel,
                         onValueChange = { formModel = it },
-                        label = { Text("模型") },
-                        placeholder = { Text("例如：gpt-4o-mini") },
+                        label = { Text("模型名称") },
+                        placeholder = { Text("点下面「获取模型列表」选，或手输") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         ExpressiveTextButton(
+                            onClick = { showKey = !showKey },
+                        ) { Text(if (showKey) "隐藏密钥" else "显示密钥") }
+                        ExpressiveTextButton(
                             onClick = {
                                 if (!fetching) {
                                     fetching = true
-                                    fetchStatus = "拉取中…"
+                                    fetchStatus = "获取模型列表中…"
                                     scope.launch {
                                         val r =
                                             withContext(Dispatchers.IO) {
@@ -290,22 +318,53 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
                                         fetching = false
                                         fetchStatus = r.detail
                                         if (r.models.isNotEmpty()) {
+                                            modelQuery = ""
                                             modelOptions = r.models
                                         }
                                     }
                                 }
                             },
-                            enabled = !fetching,
-                        ) { Text("拉取模型列表") }
-                        ExpressiveTextButton(onClick = { showKey = !showKey }) {
-                            Text(if (showKey) "隐藏 Key" else "显示 Key")
-                        }
+                            enabled = !fetching && formBase.isNotBlank(),
+                        ) { Text(if (fetching) "获取中…" else "获取模型列表") }
+                        ExpressiveTextButton(
+                            onClick = {
+                                if (!dialogTesting) {
+                                    dialogTesting = true
+                                    dialogTest = null
+                                    scope.launch {
+                                        val r =
+                                            withContext(Dispatchers.IO) {
+                                                ConfigAssistant.testConnection(
+                                                    Provider(
+                                                        id = editingId ?: "probe",
+                                                        name = formName,
+                                                        baseUrl = formBase,
+                                                        apiKey = formKey,
+                                                        model = formModel,
+                                                    ),
+                                                )
+                                            }
+                                        dialogTesting = false
+                                        dialogTest = r
+                                    }
+                                }
+                            },
+                            enabled = !dialogTesting && formBase.isNotBlank(),
+                        ) { Text(if (dialogTesting) "测试中…" else "测试连接") }
                     }
                     if (fetchStatus.isNotBlank()) {
                         Text(
                             text = fetchStatus,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    val dt = dialogTest
+                    if (dt != null) {
+                        Text(
+                            text = dt.detail,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (dt.ok) status.success else status.error,
                         )
                     }
                 }
@@ -316,7 +375,7 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
                         val provider =
                             Provider(
                                 id = editingId ?: ("p" + System.currentTimeMillis()),
-                                name = formName.trim(),
+                                name = formName.trim().ifBlank { formBase.trim() },
                                 baseUrl = formBase.trim(),
                                 apiKey = formKey.trim(),
                                 model = formModel.trim(),
@@ -334,11 +393,13 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
                             ConfigAssistant.setActive(context, provider.id)
                             activeId = provider.id
                             ConfigAssistant.applyActive(context)
+                        } else if (providers.any { it.id == activeId }) {
+                            ConfigAssistant.applyActive(context)
                         }
                         dialogOpen = false
                         onMessage("已保存供应商 " + provider.name)
                     },
-                    enabled = formName.isNotBlank() && formBase.isNotBlank(),
+                    enabled = formBase.isNotBlank(),
                 ) { Text("保存") }
             },
             dismissButton = {
@@ -348,23 +409,48 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
     }
 
     if (modelOptions.isNotEmpty()) {
+        val filtered =
+            if (modelQuery.isBlank()) {
+                modelOptions
+            } else {
+                modelOptions.filter { it.contains(modelQuery.trim(), ignoreCase = true) }
+            }
         AlertDialog(
             onDismissRequest = { modelOptions = emptyList() },
-            title = { Text("选择模型") },
+            title = { Text("选择模型（共 " + modelOptions.size + " 个）") },
             text = {
-                LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
-                    items(modelOptions) { item ->
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    OutlinedTextField(
+                        value = modelQuery,
+                        onValueChange = { modelQuery = it },
+                        label = { Text("搜索模型") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (filtered.isEmpty()) {
                         Text(
-                            text = item,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        formModel = item
-                                        modelOptions = emptyList()
-                                    },
+                            text = "没有匹配的模型",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    } else {
+                        LazyColumn(modifier = Modifier.heightIn(max = 300.dp)) {
+                            items(filtered) { item ->
+                                Text(
+                                    text = item,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 8.dp)
+                                            .clickable {
+                                                formModel = item
+                                                modelOptions = emptyList()
+                                                modelQuery = ""
+                                            },
+                                )
+                            }
+                        }
                     }
                 }
             },
