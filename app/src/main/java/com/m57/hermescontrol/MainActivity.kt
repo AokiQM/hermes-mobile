@@ -106,6 +106,8 @@ class MainActivity : ComponentActivity() {
         private const val STATE_PENDING_TILE = "pending_new_chat_tile"
     }
 
+    private var backendAutoStartTried = false
+
     private var baseContextLanguageCode: String = LocaleContextWrapper.SYSTEM_LANGUAGE
     private var startupLanState by mutableStateOf(StartupLanState.Checking)
     private lateinit var appLockController: AppLockController
@@ -441,6 +443,17 @@ class MainActivity : ComponentActivity() {
         NotificationHelper.setAppForeground(this, true)
         ExternalActivityLifecycleGuard.onHostResumed()
         NotificationHelper.stop(this)
+        if (!backendAutoStartTried) {
+            backendAutoStartTried = true
+            lifecycleScope.launch {
+                AuthManager.initializationState.first { it == AuthManager.InitializationState.Ready }
+                withContext(Dispatchers.IO) {
+                    if (LocalBackend.isRuntimeInstalled(this@MainActivity)) {
+                        LocalBackend.start(this@MainActivity)
+                    }
+                }
+            }
+        }
     }
 
     override fun onUserInteraction() {

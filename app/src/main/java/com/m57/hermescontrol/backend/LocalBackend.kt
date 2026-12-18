@@ -109,19 +109,24 @@ object LocalBackend {
         return File(rootfs, "bin").isDirectory && File(rootfs, "opt").isDirectory
     }
 
-    fun isHttpOk(
+    fun httpStatus(
         url: String,
         token: String,
-    ): Boolean =
+    ): String =
         try {
             val connection = URL(url).openConnection() as HttpURLConnection
             connection.connectTimeout = 1500
             connection.readTimeout = 1500
             connection.setRequestProperty("Authorization", "Bearer " + token)
-            connection.responseCode == 200
+            connection.responseCode.toString()
         } catch (e: Exception) {
-            false
+            e.javaClass.simpleName + ": " + (e.message ?: "")
         }
+
+    fun isHttpOk(
+        url: String,
+        token: String,
+    ): Boolean = httpStatus(url, token) == "200"
 
     fun refreshState(context: Context) {
         state =
@@ -203,45 +208,86 @@ object LocalBackend {
         }
     }
 
+    @Synchronized
     fun start(context: Context): Int {
         ensureScripts(context)
+        log(context, "start: begin (runtime=" + isRuntimeInstalled(context) + ")")
         if (!isRuntimeInstalled(context)) {
+            log(context, "start: runtime missing, abort")
             return -2
         }
+        val tokenValue = token(context)
+        val pre = httpStatus(BASE_URL + "/api/status", tokenValue)
+        log(context, "start: precheck /api/status -> " + pre)
+        if (pre == "200") {
+            state = State.RUNNING
+            log(context, "start: already running, skip launch")
+            return 0
+        }
+        val stopScript = scriptFile(context, "stop.sh").absolutePath
+        val cleanCode = runSu(context, "sh '" + stopScript + "'")
+        log(context, "start: pre-clean old processes rc=" + cleanCode)
         state = State.STARTING
         val script = scriptFile(context, "boot.sh")
         val command = "nohup sh '" + script.absolutePath + "' >/dev/null 2>&1 &"
         var lastCode = 0
         for (attempt in 1..5) {
-            log(context, "start attempt " + attempt + "/5")
-            lastCode = runSu(context, command)
+            log(context, "start attempt " + attempt + "/5: launch boot.sh")
+            val res = runSuResult(context, command)
+            lastCode = res.code
             if (lastCode != 0) {
-                log(context, "start attempt " + attempt + " su rc=" + lastCode)
+                log(
+                    context,
+                    "start attempt " + attempt + " su failed rc=" + lastCode +
+                        " out=" + res.output.take(200),
+                )
                 Thread.sleep(1500)
                 continue
             }
             var waited = 0
+            var lastProbe = ""
             while (waited < 25000) {
                 Thread.sleep(1000)
                 waited += 1000
-                if (isHttpOk(BASE_URL + "/api/status", token(context))) {
+                lastProbe = httpStatus(BASE_URL + "/api/status", tokenValue)
+                if (lastProbe == "200") {
                     state = State.RUNNING
-                    log(context, "start ok on attempt " + attempt)
+                    log(context, "start ok on attempt " + attempt + " after " + waited + "ms")
                     return 0
                 }
             }
-            log(context, "start attempt " + attempt + " not ready in 25s")
-            runSu(context, "sh '" + scriptFile(context, "stop.sh").absolutePath + "'")
+            log(context, "start attempt " + attempt + " not ready in 25s, last probe=" + lastProbe)
+            runSu(context, "sh '" + stopScript + "'")
             Thread.sleep(1000)
         }
         refreshState(context)
         log(context, "start failed after 5 attempts, last su rc=" + lastCode)
+        val bootTail = bootLogTail(context)
+        if (bootTail.isNotBlank()) {
+            log(context, "start failure boot.log tail:
+" + bootTail)
+        }
         return if (lastCode != 0) lastCode else -3
     }
 
+    private fun bootLogTail(context: Context): String =
+        try {
+            val file = File(context.filesDir, "boot.log")
+            if (!file.exists()) "" else file.readText().takeLast(600).trim()
+        } catch (e: Exception) {
+            "boot.log read error: " + e
+        }
+
+    @Synchronized
     fun stop(context: Context): Int {
-        val code = runSu(context, "sh '" + scriptFile(context, "stop.sh").absolutePath + "'")
+        ensureScripts(context)
+        log(context, "stop: begin")
+        val res = runSuResult(context, "sh '" + scriptFile(context, "stop.sh").absolutePath + "'")
+        log(context, "stop: rc=" + res.code + " out=" + res.output.take(120))
         refreshState(context)
-        return code
+        if (state == State.RUNNING) {
+            state = State.STOPPED
+        }
+        return res.code
     }
 }
