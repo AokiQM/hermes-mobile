@@ -6,14 +6,46 @@ import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.SecureRandom
+import java.security.cert.X509Certificate
+import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLContext
+import javax.net.ssl.TrustManager
+import javax.net.ssl.X509TrustManager
 
-/** 一个模型供应商（含自定义中转站）。 */
+/** 一个账号（API Key）。 */
+data class ProviderAccount(
+    val id: String,
+    val key: String,
+    val name: String = "",
+    val status: String = "untested",
+)
+
+/** 一个模型：上下文、能力、思考、总结阈值。 */
+data class ProviderModel(
+    val name: String,
+    val contextK: Int = 0,
+    val tools: Boolean = true,
+    val vision: Boolean = false,
+    val audio: Boolean = false,
+    val video: Boolean = false,
+    val thinking: String = "off",
+    val summaryPct: Int = 85,
+)
+
+/** 一个供应商配置（含多账号/多模型/高级设置）。 */
 data class Provider(
     val id: String,
     val name: String,
     val baseUrl: String,
     val apiKey: String,
     val model: String,
+    val type: String = "openai_chat",
+    val models: List<ProviderModel> = emptyList(),
+    val accounts: List<ProviderAccount> = emptyList(),
+    val headers: String = "",
+    val rpm: Int = 0,
+    val concurrency: Int = 1,
 )
 
 data class TestResult(
@@ -26,13 +58,131 @@ data class ModelsResult(
     val detail: String,
 )
 
-/** 前端直接读写 hermes 配置：多供应商、当前生效项、连通性测试。 */
+/** 前端直接读写 hermes 配置：多供应商、多模型、多账号、连通性测试。 */
 object ConfigAssistant {
     private const val FILE_NAME = "providers.json"
     private const val PREF_NAME = "backend_console"
     private const val KEY_ACTIVE = "active_provider"
 
+    @Volatile
+    private var trustAllFactory: javax.net.ssl.SSLSocketFactory? = null
+
     private fun store(context: Context): File = File(context.filesDir, FILE_NAME)
+
+    private fun trustAllFactory(): javax.net.ssl.SSLSocketFactory {
+        trustAllFactory?.let { return it }
+        val tm =
+            object : X509TrustManager {
+                override fun checkClientTrusted(
+                    chain: Array<X509Certificate>,
+                    authType: String,
+                ) {
+                }
+
+                override fun checkServerTrusted(
+                    chain: Array<X509Certificate>,
+                    authType: String,
+                ) {
+                }
+
+                override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+            }
+        val context = SSLContext.getInstance("TLS")
+        context.init(null, arrayOf<TrustManager>(tm), SecureRandom())
+        val factory = context.socketFactory
+        trustAllFactory = factory
+        return factory
+    }
+
+    private fun openConnection(url: String): HttpURLConnection {
+        val connection = URL(url).openConnection() as HttpURLConnection
+        connection.connectTimeout = 6000
+        connection.readTimeout = 12000
+        connection.setRequestProperty("User-Agent", "Mozilla/5.0 HermesMobile")
+        if (connection is HttpsURLConnection) {
+            connection.sslSocketFactory = trustAllFactory()
+            connection.hostnameVerifier = javax.net.ssl.HostnameVerifier { _, _ -> true }
+        }
+        return connection
+    }
+
+    /** 把 baseUrl 里的 /responses、/chat/completions、/messages 等尾缀去掉，用于请求 /models。 */
+    fun apiRoot(baseUrl: String): String {
+        var base = baseUrl.trim().trimEnd('/')
+        for (suffix in listOf("/responses", "/chat/completions", "/messages")) {
+            if (base.endsWith(suffix)) {
+                base = base.dropLast(suffix.length).trimEnd('/')
+            }
+        }
+        return base
+    }
+
+    private fun modelsUrl(
+        provider: Provider,
+        key: String,
+    ): String {
+        val base = apiRoot(provider.baseUrl)
+        return when (provider.type) {
+            "gemini" -> {
+                if (base.contains("/openai")) base + "/models" else base + "/models?key=" + key
+            }
+
+            else -> base + "/models"
+        }
+    }
+
+    private fun applyAuth(
+        connection: HttpURLConnection,
+        provider: Provider,
+        key: String,
+    ) {
+        when (provider.type) {
+            "anthropic" -> {
+                connection.setRequestProperty("x-api-key", key)
+                connection.setRequestProperty("anthropic-version", "2023-06-01")
+            }
+
+            "gemini" -> {
+                if (apiRoot(provider.baseUrl).contains("/openai")) {
+                    connection.setRequestProperty("Authorization", "Bearer " + key)
+                }
+            }
+
+            else -> connection.setRequestProperty("Authorization", "Bearer " + key)
+        }
+    }
+
+    private fun shortError(e: Exception): String {
+        val message = (e.message ?: "").lineSequence().firstOrNull()?.trim() ?: ""
+        val first = message.take(160)
+        return if (first.isBlank()) e.javaClass.simpleName else e.javaClass.simpleName + ": " + first
+    }
+
+    private fun parseModels(text: String): List<String> {
+        val ids = mutableListOf<String>()
+        try {
+            val root = JSONObject(text)
+            val data = root.optJSONArray("data") ?: root.optJSONArray("models")
+            if (data != null) {
+                for (i in 0 until data.length()) {
+                    val obj = data.optJSONObject(i) ?: continue
+                    var id = obj.optString("id")
+                    if (id.isBlank()) {
+                        id = obj.optString("name")
+                        if (id.startsWith("models/")) {
+                            id = id.substring("models/".length)
+                        }
+                    }
+                    if (id.isNotBlank()) {
+                        ids.add(id)
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            // 非 JSON / 非标准响应：返回空列表，由调用方报错
+        }
+        return ids.distinct().sorted()
+    }
 
     fun loadProviders(context: Context): MutableList<Provider> {
         val list = mutableListOf<Provider>()
@@ -44,13 +194,70 @@ object ConfigAssistant {
             val array = JSONArray(file.readText())
             for (i in 0 until array.length()) {
                 val obj = array.getJSONObject(i)
+                val id = obj.optString("id")
+                val apiKey = obj.optString("apiKey")
+                val model = obj.optString("model")
+                val models = mutableListOf<ProviderModel>()
+                val modelsArray = obj.optJSONArray("models")
+                if (modelsArray != null) {
+                    for (m in 0 until modelsArray.length()) {
+                        val mo = modelsArray.optJSONObject(m) ?: continue
+                        val name = mo.optString("name")
+                        if (name.isBlank()) {
+                            continue
+                        }
+                        models.add(
+                            ProviderModel(
+                                name = name,
+                                contextK = mo.optInt("contextK", 0),
+                                tools = mo.optBoolean("tools", true),
+                                vision = mo.optBoolean("vision", false),
+                                audio = mo.optBoolean("audio", false),
+                                video = mo.optBoolean("video", false),
+                                thinking = mo.optString("thinking", "off"),
+                                summaryPct = mo.optInt("summaryPct", 85),
+                            ),
+                        )
+                    }
+                }
+                if (models.isEmpty() && model.isNotBlank()) {
+                    models.add(ProviderModel(name = model))
+                }
+                val accounts = mutableListOf<ProviderAccount>()
+                val accountsArray = obj.optJSONArray("accounts")
+                if (accountsArray != null) {
+                    for (a in 0 until accountsArray.length()) {
+                        val ao = accountsArray.optJSONObject(a) ?: continue
+                        val key = ao.optString("key")
+                        if (key.isBlank()) {
+                            continue
+                        }
+                        accounts.add(
+                            ProviderAccount(
+                                id = ao.optString("id", id + "-" + a),
+                                key = key,
+                                name = ao.optString("name"),
+                                status = ao.optString("status", "untested"),
+                            ),
+                        )
+                    }
+                }
+                if (accounts.isEmpty() && apiKey.isNotBlank()) {
+                    accounts.add(ProviderAccount(id = id + "-k0", key = apiKey))
+                }
                 list.add(
                     Provider(
-                        id = obj.optString("id"),
+                        id = id,
                         name = obj.optString("name"),
                         baseUrl = obj.optString("baseUrl"),
-                        apiKey = obj.optString("apiKey"),
-                        model = obj.optString("model"),
+                        apiKey = apiKey,
+                        model = model.ifBlank { models.firstOrNull()?.name ?: "" },
+                        type = obj.optString("type", "openai_chat"),
+                        models = models,
+                        accounts = accounts,
+                        headers = obj.optString("headers"),
+                        rpm = obj.optInt("rpm", 0),
+                        concurrency = obj.optInt("concurrency", 1),
                     ),
                 )
             }
@@ -72,6 +279,34 @@ object ConfigAssistant {
             obj.put("baseUrl", p.baseUrl)
             obj.put("apiKey", p.apiKey)
             obj.put("model", p.model)
+            obj.put("type", p.type)
+            obj.put("headers", p.headers)
+            obj.put("rpm", p.rpm)
+            obj.put("concurrency", p.concurrency)
+            val models = JSONArray()
+            for (m in p.models) {
+                val mo = JSONObject()
+                mo.put("name", m.name)
+                mo.put("contextK", m.contextK)
+                mo.put("tools", m.tools)
+                mo.put("vision", m.vision)
+                mo.put("audio", m.audio)
+                mo.put("video", m.video)
+                mo.put("thinking", m.thinking)
+                mo.put("summaryPct", m.summaryPct)
+                models.put(mo)
+            }
+            obj.put("models", models)
+            val accounts = JSONArray()
+            for (a in p.accounts) {
+                val ao = JSONObject()
+                ao.put("id", a.id)
+                ao.put("key", a.key)
+                ao.put("name", a.name)
+                ao.put("status", a.status)
+                accounts.put(ao)
+            }
+            obj.put("accounts", accounts)
             array.put(obj)
         }
         store(context).writeText(array.toString())
@@ -90,17 +325,20 @@ object ConfigAssistant {
         prefs.edit().putString(KEY_ACTIVE, id).apply()
     }
 
-    fun testConnection(provider: Provider): TestResult {
+    fun testConnection(provider: Provider): TestResult = testConnectionWithKey(provider, provider.apiKey)
+
+    fun testConnectionWithKey(
+        provider: Provider,
+        key: String,
+    ): TestResult {
         val started = System.currentTimeMillis()
         try {
-            val base = provider.baseUrl.trim().trimEnd('/')
+            val base = apiRoot(provider.baseUrl)
             if (base.isEmpty()) {
-                return TestResult(false, "Base URL 为空")
+                return TestResult(false, "API 地址为空")
             }
-            val connection = URL(base + "/models").openConnection() as HttpURLConnection
-            connection.connectTimeout = 6000
-            connection.readTimeout = 8000
-            connection.setRequestProperty("Authorization", "Bearer " + provider.apiKey)
+            val connection = openConnection(modelsUrl(provider, key))
+            applyAuth(connection, provider, key)
             val code = connection.responseCode
             val ms = System.currentTimeMillis() - started
             if (code in 200..299) {
@@ -110,88 +348,120 @@ object ConfigAssistant {
             val tail = if (body.isNotBlank()) " · " + body.take(120) else ""
             return TestResult(false, "HTTP " + code + tail)
         } catch (e: Exception) {
-            return TestResult(false, e.javaClass.simpleName + ": " + (e.message ?: ""))
+            return TestResult(false, shortError(e))
         }
     }
 
     fun fetchModels(provider: Provider): ModelsResult {
         try {
-            val base = provider.baseUrl.trim().trimEnd('/')
+            val base = apiRoot(provider.baseUrl)
             if (base.isEmpty()) {
-                return ModelsResult(emptyList(), "Base URL 为空")
+                return ModelsResult(emptyList(), "API 地址为空")
             }
-            val connection = URL(base + "/models").openConnection() as HttpURLConnection
-            connection.connectTimeout = 6000
-            connection.readTimeout = 10000
-            connection.setRequestProperty("Authorization", "Bearer " + provider.apiKey)
+            val connection = openConnection(modelsUrl(provider, provider.apiKey))
+            applyAuth(connection, provider, provider.apiKey)
             val code = connection.responseCode
             if (code !in 200..299) {
                 return ModelsResult(emptyList(), "HTTP " + code)
             }
             val text = connection.inputStream.bufferedReader().use { it.readText() }
-            val array = JSONObject(text).optJSONArray("data")
-            val ids = mutableListOf<String>()
-            if (array != null) {
-                for (i in 0 until array.length()) {
-                    val id = array.optJSONObject(i)?.optString("id") ?: ""
-                    if (id.isNotBlank()) {
-                        ids.add(id)
-                    }
-                }
-            }
-            ids.sort()
+            val ids = parseModels(text)
             val detail = if (ids.isEmpty()) "接口没有返回模型" else "共 " + ids.size + " 个模型"
             return ModelsResult(ids, detail)
         } catch (e: Exception) {
-            return ModelsResult(emptyList(), e.javaClass.simpleName + ": " + (e.message ?: ""))
+            return ModelsResult(emptyList(), shortError(e))
         }
     }
 
     private fun errorBody(connection: HttpURLConnection): String =
         try {
-            connection.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
+            val text = connection.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
+            text.lineSequence().firstOrNull()?.take(120) ?: ""
         } catch (e: Exception) {
             ""
         }
 
-    /** 把当前生效的供应商写进 hermes 配置（config.yaml + .env，boot.sh 也会读 hermes.env）。 */
+    private fun hermesProvider(type: String): String =
+        when (type) {
+            "openai_responses" -> "openai-api"
+            "anthropic" -> "anthropic"
+            "gemini" -> "gemini"
+            "deepseek" -> "deepseek"
+            "openrouter" -> "openrouter"
+            "zai" -> "zai"
+            "kimi" -> "kimi-for-coding"
+            "alibaba" -> "alibaba"
+            else -> "custom"
+        }
+
+    /** 把当前生效的供应商/模型写进 hermes 配置（config.yaml + .env）。 */
     fun applyActive(context: Context) {
         val list = loadProviders(context)
         val id = activeId(context)
         val provider = list.firstOrNull { it.id == id } ?: list.firstOrNull() ?: return
-        val content =
-            "OPENAI_BASE_URL=" + provider.baseUrl + "\n" +
-                "OPENAI_API_KEY=" + provider.apiKey + "\n" +
-                "HERMES_MODEL=" + provider.model + "\n"
+        val activeModel = provider.models.firstOrNull { it.name == provider.model }
+        val modelName = provider.model.ifBlank { activeModel?.name ?: provider.models.firstOrNull()?.name ?: "" }
+        val content = buildString {
+            append("HERMES_MODEL=").append(modelName).append("\n")
+            append("OPENAI_API_KEY=").append(provider.apiKey).append("\n")
+            when (provider.type) {
+                "anthropic" -> {
+                    append("ANTHROPIC_API_KEY=").append(provider.apiKey).append("\n")
+                    append("ANTHROPIC_BASE_URL=").append(provider.baseUrl).append("\n")
+                }
+
+                "deepseek" -> {
+                    append("DEEPSEEK_API_KEY=").append(provider.apiKey).append("\n")
+                    append("DEEPSEEK_BASE_URL=").append(provider.baseUrl).append("\n")
+                }
+
+                "openrouter" -> {
+                    append("OPENROUTER_API_KEY=").append(provider.apiKey).append("\n")
+                    append("OPENROUTER_BASE_URL=").append(provider.baseUrl).append("\n")
+                }
+
+                "zai" -> {
+                    append("GLM_API_KEY=").append(provider.apiKey).append("\n")
+                    append("GLM_BASE_URL=").append(provider.baseUrl).append("\n")
+                }
+
+                "kimi" -> {
+                    append("KIMI_API_KEY=").append(provider.apiKey).append("\n")
+                    append("KIMI_BASE_URL=").append(provider.baseUrl).append("\n")
+                }
+
+                "alibaba" -> {
+                    append("DASHSCOPE_API_KEY=").append(provider.apiKey).append("\n")
+                    append("DASHSCOPE_BASE_URL=").append(provider.baseUrl).append("\n")
+                }
+
+                else -> append("OPENAI_BASE_URL=").append(provider.baseUrl).append("\n")
+            }
+        }
         File(context.filesDir, "hermes.env").writeText(content)
         val home = LocalBackend.homeDir(context)
         if (!home.exists()) {
             home.mkdirs()
         }
         File(home, ".env").writeText(content)
-        writeModelConfig(home, provider)
-    }
-
-    private fun writeModelConfig(
-        home: File,
-        provider: Provider,
-    ) {
+        val values = linkedMapOf(
+            "default" to modelName.trim(),
+            "provider" to hermesProvider(provider.type),
+            "base_url" to apiRoot(provider.baseUrl),
+            "api_key" to provider.apiKey.trim(),
+        )
+        if (activeModel != null && activeModel.contextK > 0) {
+            values["context_length"] = (activeModel.contextK * 1024).toString()
+        }
         val cfg = File(home, "config.yaml")
         val original = if (cfg.exists()) cfg.readText() else ""
-        cfg.writeText(mergeModelBlock(original, provider))
+        cfg.writeText(mergeModelBlock(original, values))
     }
 
     private fun mergeModelBlock(
         yaml: String,
-        provider: Provider,
+        values: LinkedHashMap<String, String>,
     ): String {
-        val values =
-            linkedMapOf(
-                "default" to provider.model.trim(),
-                "provider" to "custom",
-                "base_url" to provider.baseUrl.trim(),
-                "api_key" to provider.apiKey.trim(),
-            )
         val lines = if (yaml.isEmpty()) mutableListOf<String>() else yaml.split("\n").toMutableList()
         while (lines.isNotEmpty() && lines[lines.size - 1].isBlank()) {
             lines.removeAt(lines.size - 1)
@@ -235,5 +505,10 @@ object ConfigAssistant {
         return lines.joinToString("\n") + "\n"
     }
 
-    private fun yamlQuote(value: String): String = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+    private fun yamlQuote(value: String): String {
+        if (value.isNotEmpty() && value.all { it.isDigit() }) {
+            return value
+        }
+        return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+    }
 }

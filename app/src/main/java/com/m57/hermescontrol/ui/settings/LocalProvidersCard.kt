@@ -25,14 +25,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.applock.AlertDialog
 import com.m57.hermescontrol.backend.ConfigAssistant
 import com.m57.hermescontrol.backend.Provider
+import com.m57.hermescontrol.backend.ProviderAccount
+import com.m57.hermescontrol.backend.ProviderModel
 import com.m57.hermescontrol.backend.TestResult
 import com.m57.hermescontrol.theme.LocalHermesStatusColors
 import com.m57.hermescontrol.ui.common.ExpressiveButton
@@ -42,38 +43,60 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private data class ProviderPreset(
-    val name: String,
-    val baseUrl: String,
+private data class ProviderType(
+    val id: String,
+    val label: String,
+    val defaultUrl: String,
 )
 
-private val PROVIDER_PRESETS =
+private val PROVIDER_TYPES =
     listOf(
-        ProviderPreset("OpenAI", "https://api.openai.com/v1"),
-        ProviderPreset("DeepSeek", "https://api.deepseek.com/v1"),
-        ProviderPreset("OpenRouter", "https://openrouter.ai/api/v1"),
-        ProviderPreset("硅基流动", "https://api.siliconflow.cn/v1"),
-        ProviderPreset("阿里百炼", "https://dashscope.aliyuncs.com/compatible-mode/v1"),
-        ProviderPreset("智谱 GLM", "https://open.bigmodel.cn/api/paas/v4"),
-        ProviderPreset("Kimi", "https://api.moonshot.cn/v1"),
-        ProviderPreset("百度千帆", "https://qianfan.baidubce.com/v2"),
-        ProviderPreset("火山方舟", "https://ark.cn-beijing.volces.com/api/v3"),
-        ProviderPreset("xAI Grok", "https://api.x.ai/v1"),
-        ProviderPreset("Gemini", "https://generativelanguage.googleapis.com/v1beta/openai"),
-        ProviderPreset("腾讯混元", "https://api.hunyuan.cloud.tencent.com/v1"),
-        ProviderPreset("自定义", ""),
+        ProviderType("openai_responses", "OpenAI Responses", "https://api.openai.com/v1"),
+        ProviderType("openai_chat", "OpenAI Chat", "https://api.openai.com/v1"),
+        ProviderType("deepseek", "DeepSeek", "https://api.deepseek.com/v1"),
+        ProviderType("openrouter", "OpenRouter", "https://openrouter.ai/api/v1"),
+        ProviderType("anthropic", "Anthropic (Claude)", "https://api.anthropic.com"),
+        ProviderType("gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai"),
+        ProviderType("zai", "智谱 GLM", "https://open.bigmodel.cn/api/paas/v4"),
+        ProviderType("kimi", "Kimi", "https://api.moonshot.cn/v1"),
+        ProviderType("alibaba", "阿里百炼", "https://dashscope.aliyuncs.com/compatible-mode/v1"),
+        ProviderType("siliconflow", "硅基流动", "https://api.siliconflow.cn/v1"),
+        ProviderType("doubao", "火山方舟", "https://ark.cn-beijing.volces.com/api/v3"),
+        ProviderType("xai", "xAI Grok", "https://api.x.ai/v1"),
+        ProviderType("custom", "自定义", ""),
     )
+
+private val THINKING_LEVELS = listOf("off", "low", "high", "max")
+
+private fun typeLabel(type: String): String =
+    PROVIDER_TYPES.firstOrNull { it.id == type }?.label ?: type
 
 private fun maskKey(key: String): String {
     val trimmed = key.trim()
     if (trimmed.isEmpty()) {
         return "未填写"
     }
-    if (trimmed.length <= 8) {
-        return "****"
+    if (trimmed.length <= 4) {
+        return "••••"
     }
-    return trimmed.take(4) + "****" + trimmed.takeLast(4)
+    return "•••• " + trimmed.takeLast(4)
 }
+
+private fun statusLabel(status: String): String =
+    when (status) {
+        "ok" -> "可用"
+        "fail" -> "不可用"
+        else -> "未测试"
+    }
+
+private fun contextLabel(k: Int): String =
+    if (k >= 1000 && k % 1000 == 0) {
+        (k / 1000).toString() + "M"
+    } else if (k > 0) {
+        k.toString() + "K"
+    } else {
+        ""
+    }
 
 @Composable
 internal fun ProvidersCard(onMessage: (String) -> Unit) {
@@ -82,42 +105,67 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
     val status = LocalHermesStatusColors.current
     var providers by remember { mutableStateOf(ConfigAssistant.loadProviders(context)) }
     var activeId by remember { mutableStateOf(ConfigAssistant.activeId(context)) }
-    var testingId by remember { mutableStateOf("") }
+    var expandedProvider by remember { mutableStateOf(activeId ?: providers.firstOrNull()?.id ?: "") }
+    var expandedModel by remember { mutableStateOf("") }
+    var testingKey by remember { mutableStateOf("") }
     var testResults by remember { mutableStateOf<Map<String, TestResult>>(emptyMap()) }
     var dialogOpen by remember { mutableStateOf(false) }
-    var editingId by remember { mutableStateOf<String?>(null) }
-    var formName by remember { mutableStateOf("") }
-    var formBase by remember { mutableStateOf("") }
-    var formKey by remember { mutableStateOf("") }
-    var formModel by remember { mutableStateOf("") }
-    var showKey by remember { mutableStateOf(false) }
-    var fetching by remember { mutableStateOf(false) }
-    var fetchStatus by remember { mutableStateOf("") }
-    var dialogTesting by remember { mutableStateOf(false) }
-    var dialogTest by remember { mutableStateOf<TestResult?>(null) }
-    var modelOptions by remember { mutableStateOf(listOf<String>()) }
-    var modelQuery by remember { mutableStateOf("") }
+    var editingProvider by remember { mutableStateOf<Provider?>(null) }
+    var editName by remember { mutableStateOf("") }
+    var editType by remember { mutableStateOf("openai_chat") }
+    var editBase by remember { mutableStateOf("") }
+    var editAccounts by remember { mutableStateOf(listOf<ProviderAccount>()) }
+    var editModels by remember { mutableStateOf(listOf<ProviderModel>()) }
+    var editActiveModel by remember { mutableStateOf("") }
+    var editHeaders by remember { mutableStateOf("") }
+    var editRpm by remember { mutableStateOf("0") }
+    var editConcurrency by remember { mutableStateOf("1") }
+    var showAdvanced by remember { mutableStateOf(false) }
+    var addingAccount by remember { mutableStateOf(false) }
+    var newAccountKey by remember { mutableStateOf("") }
+    var accountTesting by remember { mutableStateOf(false) }
+    var modelDialogOpen by remember { mutableStateOf(false) }
+    var modelTargetId by remember { mutableStateOf("") }
+    var newModelName by remember { mutableStateOf("") }
+    var fetchedModels by remember { mutableStateOf(listOf<String>()) }
+    var modelFetchStatus by remember { mutableStateOf("") }
+    var modelFetching by remember { mutableStateOf(false) }
     val active = providers.firstOrNull { it.id == activeId } ?: providers.firstOrNull()
 
+    fun save(next: List<Provider>) {
+        providers = next
+        ConfigAssistant.saveProviders(context, next)
+    }
+
+    fun replaceProvider(provider: Provider) {
+        save(providers.map { if (it.id == provider.id) provider else it })
+    }
+
     fun openEditor(provider: Provider?) {
-        editingId = provider?.id
-        formName = provider?.name ?: ""
-        formBase = provider?.baseUrl ?: ""
-        formKey = provider?.apiKey ?: ""
-        formModel = provider?.model ?: ""
-        fetchStatus = ""
-        showKey = false
-        dialogTest = null
-        modelOptions = emptyList()
-        modelQuery = ""
+        editingProvider = provider
+        editName = provider?.name ?: ""
+        editType = provider?.type ?: "openai_chat"
+        editBase = provider?.baseUrl ?: ""
+        editAccounts = provider?.accounts ?: emptyList()
+        editModels = provider?.models ?: emptyList()
+        editActiveModel = provider?.model ?: ""
+        editHeaders = provider?.headers ?: ""
+        editRpm = (provider?.rpm ?: 0).toString()
+        editConcurrency = (provider?.concurrency ?: 1).toString()
+        showAdvanced = false
+        addingAccount = false
+        newAccountKey = ""
         dialogOpen = true
     }
 
     SectionCard {
-        Text("模型与供应商", style = MaterialTheme.typography.titleMedium)
+        Text("模型与 AI", style = MaterialTheme.typography.titleMedium)
         if (active != null) {
+            val activeLabel =
+                "当前激活：" + active.name.ifBlank { active.baseUrl } + " · " +
+                    active.model.ifBlank { "未选模型" }
             Text(
-                text = "当前生效：" + active.name + " · " + active.model.ifBlank { "未填模型" },
+                text = activeLabel,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -128,98 +176,201 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
             )
         } else {
             Text(
-                text = "还没有配置供应商，点下面「添加供应商」选一个厂商填 API Key 就行。",
+                text = "还没有供应商，点下面「添加供应商」选一个类型填 API 地址和密钥。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
 
         providers.forEach { provider ->
-            val isActive = provider.id == active?.id
-            val result = testResults[provider.id]
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val expanded = expandedProvider == provider.id
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth().clickable {
+                        expandedProvider = if (expanded) "" else provider.id
+                    },
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = provider.name.ifBlank { "未命名" },
+                        text = provider.name.ifBlank { typeLabel(provider.type) },
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    if (isActive) {
-                        StatusBadge(text = "当前", color = status.success)
-                    }
-                }
-                Text(
-                    text = "模型 " + provider.model.ifBlank { "未填" },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = provider.baseUrl + " · Key " + maskKey(provider.apiKey),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (!isActive) {
-                        ExpressiveOutlinedButton(
-                            onClick = {
-                                ConfigAssistant.setActive(context, provider.id)
-                                ConfigAssistant.applyActive(context)
-                                activeId = provider.id
-                                onMessage("当前供应商：" + provider.name + "（重启后端后生效）")
-                            },
-                        ) { Text("设为当前") }
-                    }
-                    ExpressiveTextButton(
-                        onClick = {
-                            if (testingId.isEmpty()) {
-                                testingId = provider.id
-                                testResults = testResults - provider.id
-                                scope.launch {
-                                    val r =
-                                        withContext(Dispatchers.IO) {
-                                            ConfigAssistant.testConnection(provider)
-                                        }
-                                    testResults = testResults + (provider.id to r)
-                                    testingId = ""
-                                }
-                            }
-                        },
-                        enabled = testingId.isEmpty(),
-                    ) { Text(if (testingId == provider.id) "测试中…" else "测试") }
+                    Text(
+                        text = provider.models.size.toString() + " 个模型",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     ExpressiveTextButton(onClick = { openEditor(provider) }) { Text("编辑") }
                     ExpressiveTextButton(
                         onClick = {
-                            val next = providers.filter { it.id != provider.id }.toMutableList()
-                            ConfigAssistant.saveProviders(context, next)
-                            providers = next
+                            save(providers.filter { it.id != provider.id })
+                            val fallback = providers.firstOrNull { it.id != provider.id }?.id
                             if (activeId == provider.id) {
-                                val fallback = next.firstOrNull()?.id
                                 activeId = fallback
                                 if (fallback != null) {
                                     ConfigAssistant.setActive(context, fallback)
                                     ConfigAssistant.applyActive(context)
                                 }
                             }
-                            onMessage("已删除 " + provider.name)
+                            onMessage("已删除 " + provider.name.ifBlank { typeLabel(provider.type) })
                         },
                     ) { Text("删除") }
+                    ExpressiveTextButton(
+                        onClick = { expandedProvider = if (expanded) "" else provider.id },
+                    ) { Text(if (expanded) "收起" else "展开") }
                 }
-                if (result != null) {
-                    Text(
-                        text = result.detail,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (result.ok) status.success else status.error,
-                    )
+                Text(
+                    text = typeLabel(provider.type) + " · " + provider.baseUrl,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+
+                if (expanded) {
+                    val isActiveProv = isActiveProvider(provider, active?.id)
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        ExpressiveTextButton(
+                            onClick = {
+                                if (testingKey.isEmpty()) {
+                                    testingKey = provider.id
+                                    testResults = testResults - provider.id
+                                    scope.launch {
+                                        val r =
+                                            withContext(Dispatchers.IO) {
+                                                ConfigAssistant.testConnection(provider)
+                                            }
+                                        testResults = testResults + (provider.id to r)
+                                        testingKey = ""
+                                    }
+                                }
+                            },
+                            enabled = testingKey.isEmpty(),
+                        ) { Text(if (testingKey == provider.id) "测试中…" else "测试全部") }
+                        ExpressiveTextButton(
+                            onClick = {
+                                newModelName = ""
+                                fetchedModels = emptyList()
+                                modelFetchStatus = ""
+                                modelTargetId = provider.id
+                                modelDialogOpen = true
+                            },
+                        ) { Text("+ 添加模型") }
+                    }
+                    val tr = testResults[provider.id]
+                    if (tr != null) {
+                        Text(
+                            text = tr.detail,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (tr.ok) status.success else status.error,
+                        )
+                    }
+
+                    provider.models.forEach { model ->
+                        val isActiveModel = model.name == provider.model
+                        val isExpanded = expandedModel == provider.id + "::" + model.name
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(start = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().clickable {
+                                    expandedModel =
+                                        if (isExpanded) "" else provider.id + "::" + model.name
+                                },
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = model.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    val tags = mutableListOf<String>()
+                                    if (model.contextK > 0) {
+                                        tags.add(contextLabel(model.contextK))
+                                    }
+                                    if (model.tools) {
+                                        tags.add("工具调用")
+                                    }
+                                    if (model.vision) {
+                                        tags.add("图片")
+                                    }
+                                    if (model.audio) {
+                                        tags.add("音频")
+                                    }
+                                    if (model.video) {
+                                        tags.add("视频")
+                                    }
+                                    if (tags.isNotEmpty()) {
+                                        Text(
+                                            text = tags.joinToString(" · "),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                                if (isActiveModel) {
+                                    StatusBadge(text = "当前激活", color = status.success)
+                                } else {
+                                    ExpressiveOutlinedButton(
+                                        onClick = {
+                                            replaceProvider(provider.copy(model = model.name))
+                                            onMessage("当前模型：" + model.name + "（重启后端后生效）")
+                                        },
+                                    ) { Text("设为当前") }
+                                }
+                                ExpressiveTextButton(
+                                    onClick = {
+                                        expandedModel =
+                                            if (isExpanded) "" else provider.id + "::" + model.name
+                                    },
+                                ) { Text(if (isExpanded) "收起" else "展开") }
+                            }
+                            if (isExpanded) {
+                                ModelEditor(
+                                    model = model,
+                                    provider = provider,
+                                    onChanged = { nextModel ->
+                                        replaceProvider(
+                                            provider.copy(
+                                                models = provider.models.map { m ->
+                                                    if (m.name == model.name) nextModel else m
+                                                },
+                                            ),
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    if (provider.models.isEmpty()) {
+                        Text(
+                            text = "还没有模型，点「+ 添加模型」从 API 拉取或手输。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    ExpressiveTextButton(
+                        onClick = {
+                            if (!isActiveProv) {
+                                ConfigAssistant.setActive(context, provider.id)
+                                activeId = provider.id
+                            }
+                            ConfigAssistant.applyActive(context)
+                            val provLabel = provider.name.ifBlank { typeLabel(provider.type) }
+                            onMessage("已设为当前供应商：" + provLabel)
+                        },
+                    ) { Text(if (isActiveProv) "重新应用配置" else "设为当前供应商") }
                 }
+                HorizontalDivider()
             }
-            HorizontalDivider()
         }
 
         ExpressiveButton(
@@ -229,16 +380,25 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
     }
 
     if (dialogOpen) {
+        val typeDef = PROVIDER_TYPES.firstOrNull { it.id == editType }
         AlertDialog(
             onDismissRequest = { dialogOpen = false },
-            title = { Text(if (editingId == null) "添加供应商" else "编辑供应商") },
+            title = { Text(if (editingProvider == null) "添加供应商" else "编辑供应商") },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
+                    OutlinedTextField(
+                        value = editName,
+                        onValueChange = { editName = it },
+                        label = { Text("档案名称") },
+                        placeholder = { Text("例如：西宫") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                     Text(
-                        text = "厂商（点一下自动填地址）",
+                        text = "供应商类型",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -246,139 +406,178 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        PROVIDER_PRESETS.forEach { preset ->
-                            val picked = formBase == preset.baseUrl && preset.baseUrl.isNotBlank()
+                        PROVIDER_TYPES.forEach { item ->
                             ExpressiveTextButton(
                                 onClick = {
-                                    formBase = preset.baseUrl
-                                    val autoName =
-                                        formName.isBlank() || PROVIDER_PRESETS.any { it.name == formName }
-                                    if (autoName) {
-                                        formName = if (preset.baseUrl.isBlank()) "" else preset.name
+                                    editType = item.id
+                                    val oldDefault =
+                                        PROVIDER_TYPES.firstOrNull { it.id == typeDef?.id }?.defaultUrl ?: ""
+                                    if (editBase.isBlank() || editBase == oldDefault) {
+                                        editBase = item.defaultUrl
+                                    }
+                                    if (editName.isBlank()) {
+                                        editName = item.label
                                     }
                                 },
-                            ) { Text(if (picked) preset.name + " ✓" else preset.name) }
+                            ) { Text(if (item.id == editType) item.label + " ✓" else item.label) }
                         }
                     }
                     OutlinedTextField(
-                        value = formName,
-                        onValueChange = { formName = it },
-                        label = { Text("名称") },
-                        placeholder = { Text("例如：官方 / 某中转站") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
-                        value = formBase,
-                        onValueChange = { formBase = it },
-                        label = { Text("API 地址（Base URL）") },
+                        value = editBase,
+                        onValueChange = { editBase = it },
+                        label = { Text("API 地址") },
                         placeholder = { Text("https://api.example.com/v1") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    OutlinedTextField(
-                        value = formKey,
-                        onValueChange = { formKey = it },
-                        label = { Text("API 密钥") },
-                        singleLine = true,
-                        visualTransformation =
-                            if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
-                        value = formModel,
-                        onValueChange = { formModel = it },
-                        label = { Text("模型名称") },
-                        placeholder = { Text("点下面「获取模型列表」选，或手输") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        ExpressiveTextButton(
-                            onClick = { showKey = !showKey },
-                        ) { Text(if (showKey) "隐藏密钥" else "显示密钥") }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "账号（API Key）",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f),
+                        )
                         ExpressiveTextButton(
                             onClick = {
-                                if (!fetching) {
-                                    fetching = true
-                                    fetchStatus = "获取模型列表中…"
+                                if (!accountTesting && editAccounts.isNotEmpty()) {
+                                    accountTesting = true
                                     scope.launch {
-                                        val r =
-                                            withContext(Dispatchers.IO) {
-                                                ConfigAssistant.fetchModels(
-                                                    Provider(
-                                                        id = editingId ?: "probe",
-                                                        name = formName,
-                                                        baseUrl = formBase,
-                                                        apiKey = formKey,
-                                                        model = formModel,
-                                                    ),
+                                        val next = mutableListOf<ProviderAccount>()
+                                        for (account in editAccounts) {
+                                            val tmp =
+                                                Provider(
+                                                    id = editingProvider?.id ?: "probe",
+                                                    name = editName,
+                                                    baseUrl = editBase,
+                                                    apiKey = account.key,
+                                                    model = editActiveModel,
+                                                    type = editType,
                                                 )
-                                            }
-                                        fetching = false
-                                        fetchStatus = r.detail
-                                        if (r.models.isNotEmpty()) {
-                                            modelQuery = ""
-                                            modelOptions = r.models
+                                            val r =
+                                                withContext(Dispatchers.IO) {
+                                                    ConfigAssistant.testConnectionWithKey(tmp, account.key)
+                                                }
+                                            next.add(
+                                                account.copy(status = if (r.ok) "ok" else "fail"),
+                                            )
                                         }
+                                        accountTesting = false
+                                        editAccounts = next
+                                        val okCount = next.count { it.status == "ok" }
+                                        onMessage("账号测试完成：" + okCount + "/" + next.size + " 可用")
                                     }
                                 }
                             },
-                            enabled = !fetching && formBase.isNotBlank(),
-                        ) { Text(if (fetching) "获取中…" else "获取模型列表") }
-                        ExpressiveTextButton(
-                            onClick = {
-                                if (!dialogTesting) {
-                                    dialogTesting = true
-                                    dialogTest = null
-                                    scope.launch {
-                                        val r =
-                                            withContext(Dispatchers.IO) {
-                                                ConfigAssistant.testConnection(
-                                                    Provider(
-                                                        id = editingId ?: "probe",
-                                                        name = formName,
-                                                        baseUrl = formBase,
-                                                        apiKey = formKey,
-                                                        model = formModel,
-                                                    ),
+                            enabled = !accountTesting && editAccounts.isNotEmpty(),
+                        ) { Text(if (accountTesting) "测试中…" else "测试") }
+                        ExpressiveTextButton(onClick = { addingAccount = !addingAccount }) {
+                            Text(if (addingAccount) "收起" else "+ 添加")
+                        }
+                    }
+                    editAccounts.forEachIndexed { index, account ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = maskKey(account.key) + " · " + statusLabel(account.status),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace,
+                                modifier = Modifier.weight(1f),
+                            )
+                            ExpressiveTextButton(
+                                onClick = {
+                                    editAccounts =
+                                        listOf(account) + editAccounts.filterIndexed { i, _ -> i != index }
+                                },
+                            ) { Text(if (index == 0) "当前 ✓" else "设为当前") }
+                            ExpressiveTextButton(
+                                onClick = {
+                                    editAccounts = editAccounts.filterIndexed { i, _ -> i != index }
+                                },
+                            ) { Text("删") }
+                        }
+                    }
+                    if (addingAccount) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            OutlinedTextField(
+                                value = newAccountKey,
+                                onValueChange = { newAccountKey = it },
+                                label = { Text("新的 API Key") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f),
+                            )
+                            ExpressiveTextButton(
+                                onClick = {
+                                    val key = newAccountKey.trim()
+                                    if (key.isNotBlank()) {
+                                        editAccounts =
+                                            editAccounts +
+                                                ProviderAccount(
+                                                    id = "a" + System.currentTimeMillis(),
+                                                    key = key,
                                                 )
-                                            }
-                                        dialogTesting = false
-                                        dialogTest = r
+                                        newAccountKey = ""
+                                        addingAccount = false
                                     }
-                                }
-                            },
-                            enabled = !dialogTesting && formBase.isNotBlank(),
-                        ) { Text(if (dialogTesting) "测试中…" else "测试连接") }
+                                },
+                            ) { Text("保存") }
+                        }
                     }
-                    if (fetchStatus.isNotBlank()) {
-                        Text(
-                            text = fetchStatus,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    ExpressiveTextButton(onClick = { showAdvanced = !showAdvanced }) {
+                        Text(if (showAdvanced) "收起高级设置" else "高级设置")
                     }
-                    val dt = dialogTest
-                    if (dt != null) {
-                        Text(
-                            text = dt.detail,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (dt.ok) status.success else status.error,
+                    if (showAdvanced) {
+                        OutlinedTextField(
+                            value = editHeaders,
+                            onValueChange = { editHeaders = it },
+                            label = { Text("自定义 Headers（JSON）") },
+                            placeholder = { Text("{\"X-Key\": \"value\"}") },
+                            modifier = Modifier.fillMaxWidth(),
                         )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OutlinedTextField(
+                                value = editRpm,
+                                onValueChange = { editRpm = it.filter { c -> c.isDigit() } },
+                                label = { Text("每分钟请求数") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f),
+                            )
+                            OutlinedTextField(
+                                value = editConcurrency,
+                                onValueChange = { editConcurrency = it.filter { c -> c.isDigit() } },
+                                label = { Text("最大并发请求") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
                 }
             },
             confirmButton = {
                 ExpressiveButton(
                     onClick = {
+                        val accounts = editAccounts
                         val provider =
                             Provider(
-                                id = editingId ?: ("p" + System.currentTimeMillis()),
-                                name = formName.trim().ifBlank { formBase.trim() },
-                                baseUrl = formBase.trim(),
-                                apiKey = formKey.trim(),
-                                model = formModel.trim(),
+                                id = editingProvider?.id ?: ("p" + System.currentTimeMillis()),
+                                name = editName.trim(),
+                                baseUrl = editBase.trim(),
+                                apiKey = accounts.firstOrNull()?.key ?: "",
+                                model = editActiveModel,
+                                type = editType,
+                                models = editModels,
+                                accounts = accounts,
+                                headers = editHeaders.trim(),
+                                rpm = editRpm.toIntOrNull() ?: 0,
+                                concurrency = editConcurrency.toIntOrNull() ?: 1,
                             )
                         val next = providers.toMutableList()
                         val index = next.indexOfFirst { it.id == provider.id }
@@ -387,8 +586,7 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
                         } else {
                             next.add(provider)
                         }
-                        ConfigAssistant.saveProviders(context, next)
-                        providers = next
+                        save(next)
                         if (activeId == null || activeId == provider.id) {
                             ConfigAssistant.setActive(context, provider.id)
                             activeId = provider.id
@@ -397,9 +595,9 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
                             ConfigAssistant.applyActive(context)
                         }
                         dialogOpen = false
-                        onMessage("已保存供应商 " + provider.name)
+                        onMessage("已保存供应商 " + provider.name.ifBlank { typeLabel(provider.type) })
                     },
-                    enabled = formBase.isNotBlank(),
+                    enabled = editBase.isNotBlank(),
                 ) { Text("保存") }
             },
             dismissButton = {
@@ -408,55 +606,197 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
         )
     }
 
-    if (modelOptions.isNotEmpty()) {
-        val filtered =
-            if (modelQuery.isBlank()) {
-                modelOptions
-            } else {
-                modelOptions.filter { it.contains(modelQuery.trim(), ignoreCase = true) }
-            }
+    if (modelDialogOpen) {
+        val target = providers.firstOrNull { it.id == modelTargetId }
         AlertDialog(
-            onDismissRequest = { modelOptions = emptyList() },
-            title = { Text("选择模型（共 " + modelOptions.size + " 个）") },
+            onDismissRequest = { modelDialogOpen = false },
+            title = { Text("添加模型") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     OutlinedTextField(
-                        value = modelQuery,
-                        onValueChange = { modelQuery = it },
-                        label = { Text("搜索模型") },
+                        value = newModelName,
+                        onValueChange = { newModelName = it },
+                        label = { Text("模型名称") },
+                        placeholder = { Text("手输，或点下面从 API 拉取选择") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    if (filtered.isEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ExpressiveTextButton(
+                            onClick = {
+                                if (target != null && !modelFetching) {
+                                    modelFetching = true
+                                    modelFetchStatus = "拉取中…"
+                                    scope.launch {
+                                        val r =
+                                            withContext(Dispatchers.IO) {
+                                                ConfigAssistant.fetchModels(target)
+                                            }
+                                        modelFetching = false
+                                        modelFetchStatus = r.detail
+                                        fetchedModels = r.models
+                                    }
+                                }
+                            },
+                            enabled = !modelFetching && target != null,
+                        ) { Text(if (modelFetching) "拉取中…" else "从 API 拉取模型") }
+                    }
+                    if (modelFetchStatus.isNotBlank()) {
                         Text(
-                            text = "没有匹配的模型",
+                            text = modelFetchStatus,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                    } else {
-                        LazyColumn(modifier = Modifier.heightIn(max = 300.dp)) {
-                            items(filtered) { item ->
+                    }
+                    if (fetchedModels.isNotEmpty()) {
+                        LazyColumn(modifier = Modifier.heightIn(max = 220.dp)) {
+                            items(fetchedModels) { item ->
                                 Text(
                                     text = item,
                                     style = MaterialTheme.typography.bodyMedium,
                                     modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 8.dp)
-                                            .clickable {
-                                                formModel = item
-                                                modelOptions = emptyList()
-                                                modelQuery = ""
-                                            },
+                                        Modifier.fillMaxWidth().padding(vertical = 6.dp).clickable {
+                                            newModelName = item
+                                            fetchedModels = emptyList()
+                                        },
                                 )
                             }
                         }
                     }
+                    ExpressiveTextButton(
+                        onClick = {
+                            val name = newModelName.trim()
+                            modelDialogOpen = false
+                            if (target == null) {
+                                return@ExpressiveTextButton
+                            }
+                            if (name.isNotBlank() && target.models.none { it.name == name }) {
+                                val added = ProviderModel(name = name)
+                                val nextProvider =
+                                    target.copy(
+                                        models = target.models + added,
+                                        model = target.model.ifBlank { name },
+                                    )
+                                replaceProvider(nextProvider)
+                                if (editingProvider?.id == target.id) {
+                                    editingProvider = nextProvider
+                                    editModels = nextProvider.models
+                                    editActiveModel = nextProvider.model
+                                }
+                            }
+                        },
+                    ) { Text("加入模型列表") }
                 }
             },
             confirmButton = {
-                ExpressiveTextButton(onClick = { modelOptions = emptyList() }) { Text("关闭") }
+                ExpressiveTextButton(onClick = { modelDialogOpen = false }) { Text("关闭") }
             },
         )
+    }
+}
+
+private fun isActiveProvider(
+    provider: Provider,
+    activeId: String?,
+): Boolean = provider.id == activeId || activeId == null
+
+@Composable
+private fun ModelEditor(
+    model: ProviderModel,
+    provider: Provider,
+    onChanged: (ProviderModel) -> Unit,
+) {
+    val status = LocalHermesStatusColors.current
+    val scope = rememberCoroutineScope()
+    var testing by remember(model.name) { mutableStateOf(false) }
+    var testResult by remember(model.name) { mutableStateOf<TestResult?>(null) }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = "能力",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            CapChip("工具调用", model.tools) { onChanged(model.copy(tools = it)) }
+            CapChip("图片", model.vision) { onChanged(model.copy(vision = it)) }
+            CapChip("音频", model.audio) { onChanged(model.copy(audio = it)) }
+            CapChip("视频", model.video) { onChanged(model.copy(video = it)) }
+        }
+        Text(
+            text = "思考",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            THINKING_LEVELS.forEach { level ->
+                ExpressiveTextButton(
+                    onClick = { onChanged(model.copy(thinking = level)) },
+                ) { Text(if (model.thinking == level) level + " ✓" else level) }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedTextField(
+                value = if (model.contextK > 0) model.contextK.toString() else "",
+                onValueChange = { text ->
+                    onChanged(model.copy(contextK = text.filter { c -> c.isDigit() }.toIntOrNull() ?: 0))
+                },
+                label = { Text("上下文 (K)") },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+            )
+            OutlinedTextField(
+                value = model.summaryPct.toString(),
+                onValueChange = { text ->
+                    val pct = text.filter { c -> c.isDigit() }.toIntOrNull() ?: 0
+                    onChanged(model.copy(summaryPct = pct.coerceIn(0, 100)))
+                },
+                label = { Text("总结阈值 (%)") },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            ExpressiveOutlinedButton(
+                onClick = {
+                    if (!testing) {
+                        testing = true
+                        scope.launch {
+                            val r =
+                                withContext(Dispatchers.IO) {
+                                    ConfigAssistant.testConnection(provider)
+                                }
+                            testResult = r
+                            testing = false
+                        }
+                    }
+                },
+                enabled = !testing,
+            ) { Text(if (testing) "测试中…" else "测试") }
+            val tr = testResult
+            if (tr != null) {
+                Text(
+                    text = tr.detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (tr.ok) status.success else status.error,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CapChip(
+    label: String,
+    active: Boolean,
+    onToggle: (Boolean) -> Unit,
+) {
+    if (active) {
+        ExpressiveOutlinedButton(onClick = { onToggle(false) }) { Text(label + " ✓") }
+    } else {
+        ExpressiveTextButton(onClick = { onToggle(true) }) { Text(label) }
     }
 }
