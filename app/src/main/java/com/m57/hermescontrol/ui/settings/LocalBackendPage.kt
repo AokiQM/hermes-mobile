@@ -325,11 +325,11 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                                 }
 
                                 hasBackup -> {
-                                    "检测到本地备份（291 MB），可直接解压安装"
+                                    "检测到本地备份（约 420 MB），可直接解压安装"
                                 }
 
                                 else -> {
-                                    "首次使用需要下载运行时（含 Python 与 Hermes），约 291 MB"
+                                    "首次使用需要下载运行时（含 Python 3.14 与 Hermes 依赖），约 420 MB"
                                 }
                             },
                         style = MaterialTheme.typography.bodySmall,

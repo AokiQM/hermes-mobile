@@ -14,10 +14,10 @@ object RuntimeInstaller {
         "https://github.com/AokiQM/hermes-mobile/releases/download/runtime-1/runtime.tar.gz"
 
     /** 发布包（runtime-1）的 SHA-256，下载后据此校验是否损坏。 */
-    const val EXPECTED_SHA256 = "e68562b2998d1fc09c1fc1e9b485c966a1fd31f84d47bded4526ce6d9d90485d"
+    const val EXPECTED_SHA256 = "7a83a033ef9edd1fb312ea4b3ce6496cce6f34820065b7066d5fb2bb060fbfb2"
 
     /** runtime.tar.gz 的精确字节数，用来判断下载是否完整。 */
-    private const val EXPECTED_SIZE = 290950056L
+    private const val EXPECTED_SIZE = 441687558L
 
     /** 直连 + 几个 GitHub 反向代理（国内网络直连 GitHub release 经常断流）。 */
     private val MIRRORS =
