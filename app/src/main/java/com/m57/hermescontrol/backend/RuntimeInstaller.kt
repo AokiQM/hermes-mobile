@@ -1,12 +1,16 @@
 package com.m57.hermescontrol.backend
 
 import android.content.Context
+import java.io.BufferedWriter
 import java.io.File
 import java.io.FileOutputStream
+import java.io.FileWriter
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * 本地运行环境安装器：分三层独立下载/升级。
@@ -177,8 +181,9 @@ object RuntimeInstaller {
                     (BASE_SIZE <= 0 || backup.length() == BASE_SIZE) &&
                     sha256(backup) == BASE_SHA256
             if (backupOk) {
-                status = "从基础层备份恢复…"
-                LocalBackend.log(context, "base: restore from backup")
+                status = "[1/4] 从基础层备份恢复…"
+                progress = 20
+                LocalBackend.log(context, "base: [1/4] restore from backup")
                 tar.delete()
                 copyFile(backup, tar)
             } else {
@@ -186,8 +191,10 @@ object RuntimeInstaller {
                     backup.delete()
                 }
                 tar.delete()
+                status = "[1/4] 无有效备份，准备下载基础层…"
+                LocalBackend.log(context, "base: [1/4] no valid backup, start download")
                 val srcPref = downloadSource(context)
-                downloadWithSources(context, baseSources(), srcPref, tar, BASE_SIZE, "base")
+                downloadWithSources(context, baseSources(), srcPref, tar, BASE_SIZE, "base", "[2/4]")
                 if (cancelRequested) {
                     cancelCleanup(context, tar)
                     return false
@@ -198,7 +205,9 @@ object RuntimeInstaller {
                     running = false
                     return false
                 }
-                status = "校验基础层…"
+                progress = 90
+                status = "[3/4] 校验基础层（SHA-256）…"
+                LocalBackend.log(context, "base: [3/4] sha256 check, size=" + tar.length())
                 val sum = sha256(tar)
                 if (sum != BASE_SHA256) {
                     error = "基础层校验失败（SHA-256 不匹配）"
@@ -212,7 +221,9 @@ object RuntimeInstaller {
                     LocalBackend.log(context, "base: backup failed: " + e)
                 }
             }
-            status = "解压基础环境…"
+            progress = 95
+            status = "[4/4] 解压基础环境…"
+            LocalBackend.log(context, "base: [4/4] extract to " + runtime.absolutePath)
             val res = extractFresh(context, tar, runtime)
             if (res != null) {
                 error = res
@@ -252,6 +263,8 @@ object RuntimeInstaller {
         val rootfs = File(runtime, "rootfs")
         val ver = if (version.isBlank()) "main" else version.trim()
         try {
+            status = "[1/5] 检查基础环境…"
+            LocalBackend.log(context, "hermes: [1/5] check base env, target=" + ver)
             if (!LocalBackend.isBaseInstalled(context)) {
                 error = "还没安装基础环境，请先安装运行环境"
                 running = false
@@ -260,14 +273,25 @@ object RuntimeInstaller {
             val tar = File(context.filesDir, "hermes-src.tmp.tar.gz")
             val backup = hermesSourceBackup(context, ver)
             if (backup.exists() && backup.length() > 1000000) {
-                status = "使用源码备份…"
-                LocalBackend.log(context, "hermes: restore src from backup " + backup.name)
+                status = "[2/5] 使用源码备份（" + backup.name + "）…"
+                progress = 15
+                LocalBackend.log(context, "hermes: [2/5] restore src from backup " + backup.name)
                 tar.delete()
                 copyFile(backup, tar)
             } else {
                 tar.delete()
                 val srcPref = downloadSource(context)
-                downloadWithSources(context, hermesSources(ver), srcPref, tar, -1L, "hermes " + ver)
+                status = "[2/5] 下载 Hermes 源码 " + ver + "…"
+                LocalBackend.log(context, "hermes: [2/5] download src " + ver)
+                downloadWithSources(
+                    context,
+                    hermesSources(ver),
+                    srcPref,
+                    tar,
+                    -1L,
+                    "hermes " + ver,
+                    "[2/5]",
+                )
                 if (cancelRequested) {
                     cancelCleanup(context, tar)
                     return false
@@ -283,8 +307,9 @@ object RuntimeInstaller {
                     LocalBackend.log(context, "hermes: src backup failed: " + e)
                 }
             }
-            progress = 40
-            status = "解压 Hermes 源码…"
+            progress = 30
+            status = "[3/5] 解压 Hermes 源码…"
+            LocalBackend.log(context, "hermes: [3/5] extract src to /opt/hermes, tar bytes=" + tar.length())
             val extractCmd =
                 "cd '" + File(rootfs, "opt").absolutePath + "' && rm -rf hermes tmp_h && mkdir -p tmp_h && " +
                     "/system/bin/tar -xzf '" + tar.absolutePath + "' -C tmp_h && " +
@@ -304,14 +329,17 @@ object RuntimeInstaller {
             progress = 50
             downloadedBytes = 0
             totalBytes = 0
-            status = "安装 Python 依赖（uv sync）…"
+            status = "[4/5] 安装 Python 依赖…"
+            LocalBackend.log(context, "hermes: [4/5] install python deps")
             val sync = runUvSyncWithFallback(context, rootfs)
             if (sync.first != 0) {
                 error = "依赖安装失败（rc=" + sync.first + "）：" + sync.second.takeLast(240)
                 running = false
                 return false
             }
-            status = "校验依赖…"
+            progress = 95
+            status = "[5/5] 校验依赖与启动器…"
+            LocalBackend.log(context, "hermes: [5/5] verify deps and launcher")
             val check =
                 LocalBackend.runSuResult(
                     context,
@@ -345,6 +373,15 @@ object RuntimeInstaller {
         }
     }
 
+    private fun elapsedText(startMs: Long): String {
+        val sec = ((System.currentTimeMillis() - startMs) / 1000).toInt()
+        return if (sec >= 60) {
+            (sec / 60).toString() + "m" + (sec % 60).toString() + "s"
+        } else {
+            sec.toString() + "s"
+        }
+    }
+
     private fun runUvSyncWithFallback(
         context: Context,
         rootfs: File,
@@ -356,34 +393,106 @@ object RuntimeInstaller {
             if (preferred in 1..PYPI_SOURCES.size) {
                 listOf(preferred - 1) + PYPI_SOURCES.indices.filter { it != preferred - 1 }
             } else {
+                status = "步骤4/5 测速选源（PyPI）…"
                 val ms = probeAll(PYPI_SOURCES.map { it.second })
                 LocalBackend.log(context, "pypi probe ms: " + ms.joinToString())
                 PYPI_SOURCES.indices.sortedBy { index ->
                     if (ms[index] < 0) Long.MAX_VALUE else ms[index]
                 }
             }
+        val depsLog = File(context.filesDir, "deps.log")
+        val startMs = System.currentTimeMillis()
+        val stageText = AtomicReference("步骤4/5 准备安装依赖…")
+        val timerStop = AtomicBoolean(false)
+        val timer =
+            Thread {
+                while (!timerStop.get()) {
+                    status = stageText.get() + " · 已用 " + elapsedText(startMs)
+                    try {
+                        Thread.sleep(1000)
+                    } catch (e: InterruptedException) {
+                        break
+                    }
+                }
+            }
+        timer.isDaemon = true
+        timer.start()
+        LocalBackend.log(
+            context,
+            "deps: begin, source order=" + order.joinToString(">") { PYPI_SOURCES[it].first },
+        )
         var last: Pair<Int, String> = Pair(-1, "")
-        for (index in order) {
-            if (cancelRequested) {
-                return Pair(-1, "cancelled")
+        try {
+            for (index in order) {
+                if (cancelRequested) {
+                    return Pair(-1, "cancelled")
+                }
+                val name = PYPI_SOURCES[index].first
+                val url = PYPI_SOURCES[index].second
+                val stepText = "步骤4/5 尝试 PyPI " + name
+                stageText.set(stepText)
+                status = stepText
+                progress = 50
+                LocalBackend.log(context, "deps: try pypi " + name + " -> " + url)
+                val out = StringBuilder()
+                var lines = 0
+                val writer = BufferedWriter(FileWriter(depsLog, false))
+                val res =
+                    try {
+                        writer.write("== deps via " + name + " " + url + " ==\n")
+                        LocalBackend.runSuStream(
+                            context,
+                            "sh '" + script.absolutePath + "' '" + rootfs.absolutePath + "' '" + url + "'",
+                        ) { line ->
+                            lines++
+                            if (out.length < 200000) {
+                                out.append(line).append('\n')
+                            }
+                            if (line.startsWith("STAGE:")) {
+                                val rest = line.substring(6)
+                                val sep = rest.indexOf(':')
+                                if (sep > 0) {
+                                    val pct = rest.substring(0, sep).toIntOrNull()
+                                    val text = rest.substring(sep + 1)
+                                    if (pct != null && pct in 0..100) {
+                                        progress = pct
+                                    }
+                                    stageText.set(text)
+                                    status = text + " · 已用 " + elapsedText(startMs)
+                                    LocalBackend.log(context, "deps: " + pct + "% " + text)
+                                }
+                            } else if (line.isNotBlank()) {
+                                if (lines <= 4000) {
+                                    writer.write(line + "\n")
+                                    if (lines % 20 == 0) {
+                                        writer.flush()
+                                    }
+                                }
+                                val important =
+                                    line.startsWith("DEPS_METHOD=") ||
+                                        line.startsWith("ALL_DEPS") ||
+                                        line.startsWith("WARN_")
+                                if (important) {
+                                    LocalBackend.log(context, "deps: " + line)
+                                }
+                            }
+                        }
+                    } finally {
+                        writer.flush()
+                        writer.close()
+                    }
+                LocalBackend.log(context, "deps: pypi " + name + " rc=" + res.code + " lines=" + lines)
+                if (res.code == 0) {
+                    return Pair(res.code, out.toString())
+                }
+                LocalBackend.log(context, "deps: " + name + " tail: " + res.output.takeLast(400))
+                last = Pair(res.code, out.toString())
             }
-            val name = PYPI_SOURCES[index].first
-            val url = PYPI_SOURCES[index].second
-            status = "安装依赖 · PyPI " + name
-            LocalBackend.log(context, "deps install via pypi " + name + " -> " + url)
-            val res =
-                LocalBackend.runSuResult(
-                    context,
-                    "sh '" + script.absolutePath + "' '" + rootfs.absolutePath + "' '" + url + "'",
-                )
-            LocalBackend.log(context, "deps install " + name + " rc=" + res.code)
-            if (res.code == 0) {
-                return Pair(res.code, res.output)
-            }
-            LocalBackend.log(context, "deps install " + name + " tail: " + res.output.takeLast(400))
-            last = Pair(res.code, res.output)
+            return last
+        } finally {
+            timerStop.set(true)
+            timer.interrupt()
         }
-        return last
     }
 
     // ---------- 下载 ----------
@@ -414,13 +523,14 @@ object RuntimeInstaller {
         dest: File,
         expectedSize: Long,
         label: String,
+        step: String,
     ) {
         val order: List<Int>
         if (preferred in 1..sources.size) {
             order = listOf(preferred - 1) + sources.indices.filter { it != preferred - 1 }
             LocalBackend.log(context, "download " + label + " source fixed: " + sources[preferred - 1].first)
         } else {
-            status = "测速选源…"
+            status = step + " 测速选源（" + label + "）…"
             val ms = probeAll(sources.map { it.second })
             LocalBackend.log(
                 context,
@@ -435,7 +545,7 @@ object RuntimeInstaller {
                 return
             }
             try {
-                status = "下载 · " + sources[index].first
+                status = step + " 下载 " + label + " · " + sources[index].first
                 LocalBackend.log(context, "download " + label + " via " + sources[index].first)
                 downloadOnce(sources[index].second, dest, expectedSize)
                 return

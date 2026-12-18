@@ -1,12 +1,16 @@
 #!/system/bin/sh
 RFS="$1"
 INDEX="$2"
-[ -d "$RFS" ] || { echo "rootfs missing: $RFS"; exit 2; }
+[ -d "$RFS" ] || { echo "STAGE:5:错误：rootfs 不存在"; exit 2; }
+echo "STAGE:52:步骤4/5 准备 chroot（resolv.conf / 挂载 dev,proc,sys）"
 printf 'nameserver 223.5.5.5\nnameserver 1.1.1.1\n' > "$RFS/etc/resolv.conf" 2>/dev/null
 mount /dev "$RFS/dev" 2>/dev/null
 mount -t proc proc "$RFS/proc" 2>/dev/null
 mount -t sysfs sys "$RFS/sys" 2>/dev/null
-[ -e "$RFS/dev/null" ] || echo "WARN_MOUNT_DEV_FAILED"
+if [ ! -e "$RFS/dev/null" ]; then
+  echo "WARN_MOUNT_DEV_FAILED"
+fi
+echo "STAGE:53:步骤4/5 chroot 就绪，准备安装依赖"
 run_in() {
   chroot "$RFS" /usr/bin/env -i \
     PATH=/opt/venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
@@ -32,24 +36,66 @@ EOF
     chmod +x /opt/venv/bin/hermes
   '
 }
-echo "== attempt 1: uv sync =="
+HB=""
+count_pkgs() {
+  ls -d "$RFS"/opt/venv/lib/python*/site-packages/*.dist-info 2>/dev/null | wc -l | tr -d ' '
+}
+pkg_beat() {
+  BASE="$1"
+  TOTAL="$2"
+  LABEL="$3"
+  [ "$TOTAL" -gt 0 ] || TOTAL=88
+  (
+    while :; do
+      N=$(count_pkgs)
+      [ -z "$N" ] && N=0
+      [ "$N" -gt "$TOTAL" ] && N="$TOTAL"
+      P=$(( BASE + N * (88 - BASE) / TOTAL ))
+      echo "STAGE:$P:$LABEL 已装 $N/$TOTAL 个包"
+      sleep 3
+    done
+  ) &
+  HB=$!
+}
+pkg_stop() {
+  if [ -n "$HB" ]; then
+    kill "$HB" 2>/dev/null
+    HB=""
+  fi
+}
+echo "STAGE:55:步骤4/5 方法1/3：uv sync（按 uv.lock 装依赖）"
+pkg_beat 55 88 "方法1 uv sync"
 if run_in /bin/sh -c 'cd /opt/hermes && uv sync --frozen --no-dev 2>&1'; then
+  pkg_stop
   echo "DEPS_METHOD=uv-sync"
+  echo "STAGE:90:依赖安装完成（方法1 uv sync）"
   exit 0
 fi
-echo "== attempt 2: uv export + uv pip install --no-deps =="
+pkg_stop
+echo "STAGE:65:步骤4/5 方法2/3：uv export 导出 requirements"
 run_in /bin/sh -c 'cd /opt/hermes && uv export --frozen --no-dev --format requirements-txt -o /tmp/req.txt && grep -v "^-e " /tmp/req.txt > /tmp/req2.txt' 2>&1
-echo "-- install into fresh venv --"
+REQ=$(grep -c '^[a-zA-Z0-9]' "$RFS/tmp/req2.txt" 2>/dev/null)
+case "$REQ" in ''|*[!0-9]*) REQ=88 ;; esac
+[ "$REQ" -ge 1 ] || REQ=88
+echo "STAGE:70:步骤4/5 方法2/3：新建 venv 并安装依赖（共 $REQ 个包）"
+pkg_beat 72 "$REQ" "方法2 uv pip"
 if run_in /bin/sh -c 'cd /tmp && uv venv /opt/venv --python /usr/local/bin/python3 --clear && uv pip install --python /opt/venv/bin/python --no-deps -r /tmp/req2.txt 2>&1'; then
+  pkg_stop
   fix_editable
   echo "DEPS_METHOD=uv-pip-nodeps"
+  echo "STAGE:90:依赖安装完成（方法2 uv+pip）"
   exit 0
 fi
-echo "== attempt 3: system venv + pip --no-deps =="
+pkg_stop
+echo "STAGE:82:步骤4/5 方法3/3：系统 pip install --no-deps"
+pkg_beat 82 "$REQ" "方法3 pip"
 if run_in /bin/sh -c 'cd /tmp && rm -rf /opt/venv && /usr/local/bin/python3 -m venv /opt/venv && /opt/venv/bin/python -m pip install --no-cache-dir --no-deps -r /tmp/req2.txt 2>&1'; then
+  pkg_stop
   fix_editable
   echo "DEPS_METHOD=pip-nodeps"
+  echo "STAGE:90:依赖安装完成（方法3 pip）"
   exit 0
 fi
+pkg_stop
 echo "ALL_DEPS_METHODS_FAILED"
 exit 1

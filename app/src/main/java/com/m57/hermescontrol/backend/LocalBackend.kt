@@ -74,6 +74,11 @@ object LocalBackend {
                 parts.add("== boot.log ==")
                 parts.add(boot.readText().takeLast(3000))
             }
+            val deps = File(context.filesDir, "deps.log")
+            if (deps.exists()) {
+                parts.add("== deps.log ==")
+                parts.add(deps.readText().takeLast(3000))
+            }
         } catch (e: Exception) {
         }
         return parts.joinToString("\n")
@@ -214,6 +219,39 @@ object LocalBackend {
     }
 
     @Synchronized
+    data class SuStreamResult(
+        val code: Int,
+        val output: String,
+    )
+
+    fun runSuStream(
+        context: Context,
+        command: String,
+        onLine: (String) -> Unit,
+    ): SuStreamResult {
+        try {
+            log(context, "su> " + command)
+            val process = ProcessBuilder("su", "-c", command).redirectErrorStream(true).start()
+            val reader = process.inputStream.bufferedReader()
+            val all = StringBuilder()
+            while (true) {
+                val line = reader.readLine() ?: break
+                all.append(line).append('\n')
+                onLine(line)
+            }
+            val code = process.waitFor()
+            val out = all.toString().trim()
+            if (out.isNotBlank()) {
+                log(context, "su< " + out.takeLast(800))
+            }
+            log(context, "su rc=" + code)
+            return SuStreamResult(code, out)
+        } catch (e: Exception) {
+            log(context, "su error: " + e)
+            return SuStreamResult(-1, e.toString())
+        }
+    }
+
     fun start(context: Context): Int {
         ensureScripts(context)
         log(context, "start: begin (runtime=" + isRuntimeInstalled(context) + ")")

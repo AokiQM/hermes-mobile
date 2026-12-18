@@ -186,7 +186,7 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
     LaunchedEffect(Unit) {
         while (true) {
             logText = withContext(Dispatchers.IO) { LocalBackend.readLog(context) }
-            delay(2000)
+            delay(1000)
         }
     }
 
@@ -338,12 +338,17 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                         progress = { progress / 100f },
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    val baseBytes =
+                        if (dlTotal > 0) {
+                            " · " + formatMb(dlDownloaded) + " / " + formatMb(dlTotal) +
+                                if (dlSpeed > 0) " · " + formatMb(dlSpeed) + "/s" else ""
+                        } else {
+                            ""
+                        }
                     Text(
-                        text =
-                            progress.toString() + "% · " + formatMb(dlDownloaded) +
-                                " / " + formatMb(if (dlTotal > 0) dlTotal else 1L) +
-                                if (dlSpeed > 0) " · " + formatMb(dlSpeed) + "/s" else "",
+                        text = progress.toString() + "%" + baseBytes,
                         style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
                     )
                     if (dlStatus.isNotBlank()) {
                         Text(
@@ -459,13 +464,23 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                         progress = { progress / 100f },
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    if (dlStatus.isNotBlank()) {
-                        Text(
-                            text = dlStatus,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    val dlBytes =
+                        if (dlTotal > 0) {
+                            " · " + formatMb(dlDownloaded) + " / " + formatMb(dlTotal) +
+                                if (dlSpeed > 0) " · " + formatMb(dlSpeed) + "/s" else ""
+                        } else {
+                            ""
+                        }
+                    Text(
+                        text = progress.toString() + "%" + dlBytes,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = dlStatus.ifBlank { "准备中…" },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     ExpressiveTextButton(
