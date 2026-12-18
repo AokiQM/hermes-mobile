@@ -23,8 +23,8 @@ jobs:
             apk add --no-cache git bash curl build-base libffi-dev openssl-dev
             python3 -m pip install --no-cache-dir uv
             git clone --depth 1 https://github.com/NousResearch/hermes-agent.git /opt/hermes
-            uv venv /opt/venv --python /usr/local/bin/python3
-            uv pip install --python /opt/venv/bin/python -e /opt/hermes
+            cd /opt/hermes
+            UV_PROJECT_ENVIRONMENT=/opt/venv uv sync --frozen --no-dev
             /opt/venv/bin/python -c "import hermes_cli, ruamel.yaml, openai, httpx, fastapi, uvicorn; print(\"DEPS_OK\")"
             /opt/venv/bin/python -c "import sys; print(sys.version)"
             /opt/venv/bin/hermes --version
