@@ -1,0 +1,47 @@
+name: build-base
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: qemu
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      - name: build-base
+        run: |
+          docker run --name hermes-base --platform linux/arm64 python:3.14-alpine sh -c '
+            set -e
+            apk add --no-cache git bash curl
+            python3 -m pip install --no-cache-dir uv
+            python3 --version
+            uv --version
+            git --version
+          '
+      - name: pack
+        run: |
+          docker export hermes-base > /tmp/rootfs.tar
+          mkdir -p runtime/rootfs
+          sudo tar -xf /tmp/rootfs.tar -C runtime/rootfs
+          sudo tar -czf base.tar.gz -C runtime .
+          ls -l base.tar.gz
+          sha256sum base.tar.gz
+      - name: verify
+        run: |
+          sudo mount --bind /dev runtime/rootfs/dev
+          sudo mount -t proc proc runtime/rootfs/proc
+          sudo chroot runtime/rootfs /bin/sh -c 'export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin; python3 --version; uv --version; git --version; echo BASE_OK'
+      - name: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view base-1 --repo AokiQM/hermes-mobile >/dev/null 2>&1 || gh release create base-1 --repo AokiQM/hermes-mobile --title base-1 --notes "Hermes base layer: Alpine + Python 3.14 + git/bash/curl/uv (no hermes source, no deps)"
+          gh release upload base-1 base.tar.gz --repo AokiQM/hermes-mobile --clobber
