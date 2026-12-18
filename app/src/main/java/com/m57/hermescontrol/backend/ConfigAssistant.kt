@@ -493,9 +493,16 @@ object ConfigAssistant {
                 }
             }
         val envFile = File(context.filesDir, "hermes.env")
-        envFile.writeText(content)
         val home = LocalBackend.homeDir(context)
-        val mergedEnv = mergeEnv(readOrEmpty(File(home, ".env")), content)
+        val rootfsHome = File(LocalBackend.runtimeDir(context), "rootfs/root/.hermes")
+        val srcEnv =
+            if (File(rootfsHome, ".env").exists()) {
+                File(rootfsHome, ".env")
+            } else {
+                File(home, ".env")
+            }
+        val mergedEnv = mergeEnv(readOrEmpty(srcEnv), content)
+        envFile.writeText(mergedEnv)
         val cfgTmp = File(context.filesDir, "hermes-config.yaml")
         val values =
             linkedMapOf(
@@ -507,15 +514,29 @@ object ConfigAssistant {
         if (activeModel != null && activeModel.contextK > 0) {
             values["context_length"] = (activeModel.contextK * 1024).toString()
         }
-        cfgTmp.writeText(mergeModelBlock(readOrEmpty(File(home, "config.yaml")), values))
-        // hermes home 目录属主是 root，普通写入会失败：写到 filesDir 再由 su 拷进去
+        val srcCfg =
+            if (File(rootfsHome, "config.yaml").exists()) {
+                File(rootfsHome, "config.yaml")
+            } else {
+                File(home, "config.yaml")
+            }
+        cfgTmp.writeText(mergeModelBlock(readOrEmpty(srcCfg), values))
+        // hermes home 属主是 root，普通写入会失败：写到 filesDir 再由 su 拷进去
+        // 同时写 hermes_home 和 rootfs/root/.hermes（bind 挂载失败时实际生效的是后者）
         val envMergedTmp = File(context.filesDir, "hermes-env.merged")
         envMergedTmp.writeText(mergedEnv)
         val homePath = home.absolutePath
+        val rfsPath = rootfsHome.absolutePath
         val cmd =
-            "mkdir -p '" + homePath + "' && cp '" + envMergedTmp.absolutePath + "' '" + homePath +
-                "/.env' && chmod 644 '" + homePath + "/.env' && cp '" + cfgTmp.absolutePath + "' '" +
-                homePath + "/config.yaml' && chmod 644 '" + homePath + "/config.yaml'"
+            "mkdir -p '" + homePath + "' '" + rfsPath + "' && " +
+                "cp '" + envMergedTmp.absolutePath + "' '" + homePath + "/.env' && " +
+                "chmod 644 '" + homePath + "/.env' && " +
+                "cp '" + envMergedTmp.absolutePath + "' '" + rfsPath + "/.env' && " +
+                "chmod 644 '" + rfsPath + "/.env' && " +
+                "cp '" + cfgTmp.absolutePath + "' '" + homePath + "/config.yaml' && " +
+                "chmod 644 '" + homePath + "/config.yaml' && " +
+                "cp '" + cfgTmp.absolutePath + "' '" + rfsPath + "/config.yaml' && " +
+                "chmod 644 '" + rfsPath + "/config.yaml'"
         val res = LocalBackend.runSuResult(context, cmd)
         LocalBackend.log(
             context,
