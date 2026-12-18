@@ -5,8 +5,7 @@ import java.io.File
 
 /** 全局系统提示词 SOUL.md：读写 /root/.hermes/SOUL.md（实际在 rootfs 里）。 */
 object SystemPrompt {
-    fun rootfsSoul(context: Context): File =
-        File(LocalBackend.runtimeDir(context), "rootfs/root/.hermes/SOUL.md")
+    fun rootfsSoul(context: Context): File = File(LocalBackend.runtimeDir(context), "rootfs/root/.hermes/SOUL.md")
 
     fun homeSoul(context: Context): File = File(LocalBackend.homeDir(context), "SOUL.md")
 

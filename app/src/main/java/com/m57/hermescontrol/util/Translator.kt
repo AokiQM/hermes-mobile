@@ -20,8 +20,7 @@ object Translator {
         return text.any { it.isLetter() }
     }
 
-    private fun cacheKey(text: String): String =
-        text.length.toString() + "_" + Integer.toHexString(text.hashCode())
+    private fun cacheKey(text: String): String = text.length.toString() + "_" + Integer.toHexString(text.hashCode())
 
     fun translate(
         context: Context,
