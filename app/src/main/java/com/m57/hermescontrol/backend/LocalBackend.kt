@@ -218,7 +218,6 @@ object LocalBackend {
         }
     }
 
-    @Synchronized
     data class SuStreamResult(
         val code: Int,
         val output: String,
