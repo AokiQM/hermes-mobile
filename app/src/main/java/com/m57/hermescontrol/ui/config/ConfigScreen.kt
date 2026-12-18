@@ -72,6 +72,7 @@ import com.m57.hermescontrol.ui.common.SearchBar
 import com.m57.hermescontrol.ui.common.SkeletonListState
 import com.m57.hermescontrol.ui.common.ToastEffect
 import com.m57.hermescontrol.ui.common.rememberSyncedTextFieldState
+import com.m57.hermescontrol.ui.common.rememberUiTranslation
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
@@ -552,6 +553,7 @@ private fun ConfigTabs(
     ) {
         categories.forEach { category ->
             val count = categoryCounts[category] ?: 0
+            val catShown = rememberUiTranslation(category)
             Tab(
                 selected = category == selectedCategory,
                 onClick = { onCategorySelected(category) },
@@ -561,7 +563,7 @@ private fun ConfigTabs(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
-                            text = category.replaceFirstChar { it.uppercase() },
+                            text = catShown,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -590,6 +592,9 @@ private fun ConfigFieldCard(
                 .replace(".", " → ")
                 .replace("_", " ")
                 .replaceFirstChar { it.uppercase() }
+    val labelShown = rememberUiTranslation(row.label)
+    val descriptionShown = rememberUiTranslation(description)
+    val categoryShown = rememberUiTranslation(row.category.replaceFirstChar { it.uppercase() })
 
     Card(
         modifier =
@@ -618,7 +623,7 @@ private fun ConfigFieldCard(
                         color = MaterialTheme.colorScheme.surfaceVariant,
                     ) {
                         Text(
-                            text = row.category.replaceFirstChar { it.uppercase() },
+                            text = categoryShown,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -628,7 +633,7 @@ private fun ConfigFieldCard(
                 }
 
                 Text(
-                    text = row.label,
+                    text = labelShown,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = if (isModified) FontWeight.Bold else FontWeight.Medium,
                     maxLines = 1,
@@ -681,7 +686,7 @@ private fun ConfigFieldCard(
 
             if (field.type.isNotEmpty() && field.type != "string") {
                 Text(
-                    text = field.type,
+                    text = typeLabelOf(field.type),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -697,7 +702,7 @@ private fun ConfigFieldCard(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = description,
+                            text = descriptionShown,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.weight(1f),
@@ -713,14 +718,14 @@ private fun ConfigFieldCard(
                     if (field.searchable) {
                         SearchableSelectField(
                             key = row.key,
-                            label = row.label,
+                            label = labelShown,
                             options = field.options ?: emptyList(),
                             selectedValue = (row.value as? JsonPrimitive)?.content ?: "",
                             onOptionSelected = { onChange(JsonPrimitive(it)) },
                         )
                     } else {
                         ExposedDropdownField(
-                            label = row.label,
+                            label = labelShown,
                             options = field.options ?: emptyList(),
                             selectedValue = (row.value as? JsonPrimitive)?.content ?: "",
                             onOptionSelected = { onChange(JsonPrimitive(it)) },
@@ -728,7 +733,7 @@ private fun ConfigFieldCard(
                     }
                     if (description != row.label) {
                         Text(
-                            text = description,
+                            text = descriptionShown,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 4.dp),
@@ -740,7 +745,7 @@ private fun ConfigFieldCard(
                     NumberField(
                         key = row.key,
                         value = row.value,
-                        label = description,
+                        label = descriptionShown,
                         onChange = onChange,
                     )
                 }
@@ -749,7 +754,7 @@ private fun ConfigFieldCard(
                     JsonField(
                         key = row.key,
                         value = row.value,
-                        label = description,
+                        label = descriptionShown,
                         onChange = onChange,
                     )
                 }
@@ -760,7 +765,7 @@ private fun ConfigFieldCard(
                         value = (row.value as? JsonPrimitive)?.content ?: "",
                         onValueChange = { onChange(JsonPrimitive(it)) },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text(description) },
+                        label = { Text(descriptionShown) },
                         singleLine = true,
                         shape = RoundedCornerShape(8.dp),
                     )
@@ -994,3 +999,13 @@ private fun JsonField(
         lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 4),
     )
 }
+
+private fun typeLabelOf(type: String): String =
+    when (type) {
+        "number" -> "数字"
+        "boolean" -> "开关"
+        "list" -> "列表"
+        "object" -> "对象"
+        "select" -> "选项"
+        else -> type
+    }

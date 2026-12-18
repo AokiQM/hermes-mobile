@@ -69,6 +69,7 @@ import com.m57.hermescontrol.ui.common.StatusFilter
 import com.m57.hermescontrol.ui.common.ToastEffect
 import com.m57.hermescontrol.ui.common.listContentPadding
 import com.m57.hermescontrol.ui.common.listItemSpacing
+import com.m57.hermescontrol.ui.common.rememberUiTranslation
 import com.m57.hermescontrol.ui.common.toDetailRows
 import com.m57.hermescontrol.ui.plugins.components.CatalogPluginsView
 import com.m57.hermescontrol.ui.plugins.components.PluginDetailDialog
@@ -841,7 +842,7 @@ internal fun PluginCard(
     val subtitleParts =
         buildList {
             plugin.version?.let { add("v$it") }
-            plugin.source?.let { add(it) }
+            plugin.source?.let { add(if (it == "bundled") "内置" else it) }
         }
     val subtitleText = subtitleParts.takeIf { it.isNotEmpty() }?.joinToString(" • ")
 
@@ -878,8 +879,9 @@ internal fun PluginCard(
             },
         onClick = onClick,
         body = {
+            val descShown = rememberUiTranslation(plugin.description.orEmpty())
             Text(
-                text = plugin.description ?: stringResource(R.string.plugins_no_desc),
+                text = descShown.ifBlank { stringResource(R.string.plugins_no_desc) },
                 style = MaterialTheme.typography.bodyMedium,
             )
 
@@ -1004,7 +1006,7 @@ private fun OrphanPluginCard(
 
 private fun runtimeStatusLabel(status: String?): String =
     when (status) {
-        null, "", "inactive" -> "未启用"
-        "active", "running", "ready", "ok" -> "运行中"
+        null, "", "inactive", "disabled" -> "已停用"
+        "enabled", "active", "running", "ready", "ok" -> "已启用"
         else -> status
     }

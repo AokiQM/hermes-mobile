@@ -45,6 +45,7 @@ import com.m57.hermescontrol.ui.common.ManageableItemCard
 import com.m57.hermescontrol.ui.common.ManageableToggle
 import com.m57.hermescontrol.ui.common.StatusBadge
 import com.m57.hermescontrol.ui.common.StatusBadgeType
+import com.m57.hermescontrol.ui.common.rememberUiTranslation
 import kotlinx.coroutines.launch
 import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
 import com.m57.hermescontrol.ui.common.ExpressiveCircularProgressIndicator as CircularProgressIndicator
@@ -60,39 +61,39 @@ private data class PlatformStateInfo(
 private fun platformStateInfo(state: String): PlatformStateInfo =
     when (state) {
         "connected" -> {
-            PlatformStateInfo("Connected", StatusBadgeType.SUCCESS, Icons.Filled.CheckCircle)
+            PlatformStateInfo("已连接", StatusBadgeType.SUCCESS, Icons.Filled.CheckCircle)
         }
 
         "connecting" -> {
-            PlatformStateInfo("Connecting", StatusBadgeType.INFO, Icons.Filled.Refresh)
+            PlatformStateInfo("连接中", StatusBadgeType.INFO, Icons.Filled.Refresh)
         }
 
         "pending_restart" -> {
-            PlatformStateInfo("Restart to apply", StatusBadgeType.WARNING, Icons.Filled.Refresh)
+            PlatformStateInfo("重启后生效", StatusBadgeType.WARNING, Icons.Filled.Refresh)
         }
 
         "gateway_stopped" -> {
-            PlatformStateInfo("Gateway stopped", StatusBadgeType.WARNING, Icons.Filled.RadioButtonChecked)
+            PlatformStateInfo("网关已停止", StatusBadgeType.WARNING, Icons.Filled.RadioButtonChecked)
         }
 
         "startup_failed" -> {
-            PlatformStateInfo("Start failed", StatusBadgeType.ERROR, Icons.Filled.Warning)
+            PlatformStateInfo("启动失败", StatusBadgeType.ERROR, Icons.Filled.Warning)
         }
 
         "disconnected" -> {
-            PlatformStateInfo("Disconnected", StatusBadgeType.WARNING, Icons.Filled.RadioButtonChecked)
+            PlatformStateInfo("已断开", StatusBadgeType.WARNING, Icons.Filled.RadioButtonChecked)
         }
 
         "not_configured" -> {
-            PlatformStateInfo("Needs setup", StatusBadgeType.NEUTRAL, Icons.Filled.RadioButtonChecked)
+            PlatformStateInfo("需要配置", StatusBadgeType.NEUTRAL, Icons.Filled.RadioButtonChecked)
         }
 
         "disabled" -> {
-            PlatformStateInfo("Disabled", StatusBadgeType.NEUTRAL, Icons.Filled.RadioButtonChecked)
+            PlatformStateInfo("已停用", StatusBadgeType.NEUTRAL, Icons.Filled.RadioButtonChecked)
         }
 
         "fatal" -> {
-            PlatformStateInfo("Error", StatusBadgeType.ERROR, Icons.Filled.Warning)
+            PlatformStateInfo("出错", StatusBadgeType.ERROR, Icons.Filled.Warning)
         }
 
         else -> {
@@ -118,6 +119,7 @@ internal fun PlatformCard(
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val stateInfo = platformStateInfo(platform.state)
+    val descShown = rememberUiTranslation(platform.description.orEmpty()).takeIf { it.isNotBlank() }
     val statusColors = LocalHermesStatusColors.current
     val relayChip = relayChipFor(platform)
     // A relay row's state is the relay's decision, so the chip names the relay (issue #461).
@@ -157,7 +159,7 @@ internal fun PlatformCard(
                 Modifier
             },
         title = platform.name,
-        subtitle = platform.description?.takeIf { it.isNotBlank() },
+        subtitle = descShown,
         badges = {
             if (!relayManaged) {
                 Icon(
