@@ -264,8 +264,7 @@ object LocalBackend {
         log(context, "start failed after 5 attempts, last su rc=" + lastCode)
         val bootTail = bootLogTail(context)
         if (bootTail.isNotBlank()) {
-            log(context, "start failure boot.log tail:
-" + bootTail)
+            log(context, "start failure boot.log tail: " + bootTail)
         }
         return if (lastCode != 0) lastCode else -3
     }
