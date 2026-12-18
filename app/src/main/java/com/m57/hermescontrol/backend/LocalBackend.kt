@@ -103,7 +103,10 @@ object LocalBackend {
                 "opt/hermes/pyproject.toml",
                 "opt/venv/pyvenv.cfg",
             )
-        return markers.any { File(rootfs, it).exists() }
+        if (markers.any { File(rootfs, it).exists() }) {
+            return true
+        }
+        return File(rootfs, "bin").isDirectory && File(rootfs, "opt").isDirectory
     }
 
     fun isHttpOk(

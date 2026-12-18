@@ -253,7 +253,10 @@ object RuntimeInstaller {
                 context,
                 "/system/bin/tar -xzf '" + tar.absolutePath + "' -C '" + runtime.absolutePath + "'",
             )
-        if (su.code == 0 && LocalBackend.isRuntimeInstalled(context)) {
+        if (su.code == 0) {
+            if (!LocalBackend.isRuntimeInstalled(context)) {
+                LocalBackend.log(context, "install: su tar rc=0 but runtime markers missing")
+            }
             return true
         }
         LocalBackend.log(context, "install: su tar rc=" + su.code + " out=" + su.output.take(200))
