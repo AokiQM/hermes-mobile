@@ -64,6 +64,7 @@ import com.m57.hermescontrol.ui.common.SkeletonListState
 import com.m57.hermescontrol.ui.common.StatusBadge
 import com.m57.hermescontrol.ui.common.StatusBadgeType
 import com.m57.hermescontrol.ui.common.ToastEffect
+import com.m57.hermescontrol.ui.common.rememberUiTranslation
 import com.m57.hermescontrol.ui.common.ExpressiveLinearProgressIndicator as LinearProgressIndicator
 import com.m57.hermescontrol.ui.common.ExpressiveTextButton as TextButton
 
@@ -526,13 +527,13 @@ private fun RecentUnlockCard(
             Text(text = AchievementIcon.emoji(unlock.icon), style = MaterialTheme.typography.headlineSmall)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = unlock.name,
+                    text = rememberUiTranslation(unlock.name),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
                 unlock.tier?.let {
                     Text(
-                        text = it,
+                        text = rememberUiTranslation(it),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -611,13 +612,13 @@ private fun AchievementCard(
 
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = achievement.name,
+                            text = rememberUiTranslation(achievement.name),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                         )
                         achievement.category?.let {
                             Text(
-                                text = it,
+                                text = rememberUiTranslation(it),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -652,7 +653,7 @@ private fun AchievementCard(
             // Description
             achievement.description?.let {
                 Text(
-                    text = it,
+                    text = rememberUiTranslation(it),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

@@ -51,8 +51,14 @@ internal fun CredentialEntryRow(
                     )
                 }
                 entry.last_status?.let { status ->
+                    val statusShown =
+                        when (status.lowercase()) {
+                            "ok", "valid", "active" -> "可用"
+                            "error", "invalid", "expired" -> "失效"
+                            else -> status
+                        }
                     StatusBadge(
-                        text = status,
+                        text = statusShown,
                         status =
                             when (status.lowercase()) {
                                 "ok", "valid", "active" -> StatusBadgeType.SUCCESS
