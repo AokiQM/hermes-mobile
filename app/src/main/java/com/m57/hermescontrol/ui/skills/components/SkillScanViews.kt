@@ -173,13 +173,20 @@ fun ScanResultCard(result: SkillScanResponse) {
                 listOf("critical", "high", "medium", "low").forEach { sev ->
                     val count = result.severityCounts[sev] ?: 0
                     if (count > 0) {
+                        val sevLabel =
+                            when (sev) {
+                                "critical" -> "严重"
+                                "high" -> "高"
+                                "medium" -> "中"
+                                else -> "低"
+                            }
                         val sevColor = SkillScanPresentation.resolveSeverityColor(sev, statusColors)
                         Surface(
                             color = sevColor.copy(alpha = 0.15f),
                             shape = RoundedCornerShape(50),
                         ) {
                             Text(
-                                text = "$count $sev",
+                                text = "$sevLabel $count",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = sevColor,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
