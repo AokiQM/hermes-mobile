@@ -2869,7 +2869,7 @@ class ChatViewModel(
                     sessionsList.map { s ->
                         SessionUi(
                             id = s["id"] as? String ?: "",
-                            title = s["title"] as? String ?: "Untitled",
+                            title = s["title"] as? String ?: "未命名",
                             messageCount = (s["message_count"] as? Double)?.toInt() ?: 0,
                         )
                     }

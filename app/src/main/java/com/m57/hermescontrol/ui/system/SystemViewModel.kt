@@ -581,8 +581,8 @@ class SystemViewModel(
                         } else {
                             NetworkResult.Failure(
                                 NetworkError.Unknown(
-                                    message = "Doctor reported failure",
-                                    cause = IllegalStateException("Doctor reported failure"),
+                                    message = "诊断报告了故障",
+                                    cause = IllegalStateException("诊断报告了故障"),
                                 ),
                             )
                         }

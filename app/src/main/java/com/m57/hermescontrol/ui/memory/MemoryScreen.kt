@@ -369,7 +369,7 @@ private fun SelfImprovementSection(graph: LearningGraphResponse?) {
                             }
                             node.useCount.takeIf { it > 0 }?.let { uses ->
                                 StatusBadge(
-                                    text = "$uses uses",
+                                    text = "$uses 次使用",
                                     status = StatusBadgeType.INFO,
                                 )
                             }

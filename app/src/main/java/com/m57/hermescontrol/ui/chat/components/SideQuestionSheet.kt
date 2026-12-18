@@ -92,7 +92,7 @@ fun SideQuestionSheet(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Side Question",
+                        text = "侧边提问",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -123,7 +123,7 @@ fun SideQuestionSheet(
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
                         Text(
-                            text = "Question",
+                            text = "问题",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
@@ -155,7 +155,7 @@ fun SideQuestionSheet(
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
-                        text = "Answering from conversation snapshot...",
+                        text = "正在根据对话快照回答…",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -208,7 +208,7 @@ fun SideQuestionSheet(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(
-                                text = "Answer",
+                                text = "回答",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary,
@@ -220,8 +220,8 @@ fun SideQuestionSheet(
                                             context.getSystemService(
                                                 Context.CLIPBOARD_SERVICE,
                                             ) as? ClipboardManager
-                                        clipboard?.setPrimaryClip(ClipData.newPlainText("Side Question Answer", answer))
-                                        Toast.makeText(context, "Copied answer", Toast.LENGTH_SHORT).show()
+                                        clipboard?.setPrimaryClip(ClipData.newPlainText("侧边提问回答", answer))
+                                        Toast.makeText(context, "已复制回答", Toast.LENGTH_SHORT).show()
                                     },
                                     modifier = Modifier.size(24.dp),
                                 ) {

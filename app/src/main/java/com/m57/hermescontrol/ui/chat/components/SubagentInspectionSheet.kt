@@ -598,7 +598,7 @@ private fun TodoInspectionCard(
                 Spacer(modifier = Modifier.width(4.dp))
                 Icon(
                     imageVector = if (row.isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                    contentDescription = if (row.isExpanded) "Collapse" else "Expand",
+                    contentDescription = if (row.isExpanded) "收起" else "展开",
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
                 )

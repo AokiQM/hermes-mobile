@@ -169,7 +169,7 @@ fun HostedRoomsScreen(
                             }
                             val bytes =
                                 cr.openInputStream(uri)?.use { it.readBytes() }
-                                    ?: error("Could not read file")
+                                    ?: error("无法读取文件")
                             Triple(name, mime, bytes)
                         }
                     }
@@ -185,7 +185,7 @@ fun HostedRoomsScreen(
                         }
                     },
                     onFailure = { err ->
-                        Toast.makeText(context, err.message ?: "Could not read file", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, err.message ?: "无法读取文件", Toast.LENGTH_SHORT).show()
                     },
                 )
             }
@@ -317,7 +317,7 @@ fun HostedRoomsScreen(
                         )
                     },
                     onFailure = { err ->
-                        Toast.makeText(context, err.message ?: "Attachment download failed", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, err.message ?: "附件下载失败", Toast.LENGTH_SHORT).show()
                     },
                 )
             }

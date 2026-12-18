@@ -63,7 +63,7 @@ fun KanbanFilterSheet(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    text = "Filters & View Options",
+                    text = "筛选与显示选项",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )

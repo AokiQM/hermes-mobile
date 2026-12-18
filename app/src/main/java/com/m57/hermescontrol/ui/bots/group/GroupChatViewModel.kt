@@ -621,7 +621,7 @@ class GroupChatViewModel(
             memberSessions.remove(bot.name)
         }
 
-        val title = "Group: $groupName"
+        val title = "群聊：$groupName"
         try {
             val res =
                 HermesWsClient.call(
@@ -920,7 +920,7 @@ class GroupChatViewModel(
                             isUser = false,
                             isSystem = true,
                             isPass = true,
-                            text = "${bot.effectiveTitle} passed",
+                            text = "${bot.effectiveTitle} 跳过本轮",
                         )
                     val updatedList =
                         if (existing != null) {

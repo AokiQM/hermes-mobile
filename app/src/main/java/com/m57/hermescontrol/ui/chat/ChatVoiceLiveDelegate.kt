@@ -291,14 +291,14 @@ class ChatVoiceLiveDelegate(
 
         when (event) {
             is WsEvent.ToolStart -> {
-                val label = event.name?.takeIf { it.isNotBlank() }?.let { "Running $it…" } ?: "Working…"
+                val label = event.name?.takeIf { it.isNotBlank() }?.let { "正在运行 $it…" } ?: "正在处理…"
                 _uiState.update { it.copy(activeToolStatus = label) }
                 transport.think(delegationId, label)
             }
 
             is WsEvent.ToolProgress -> {
                 val preview = event.preview?.trim()?.takeIf { it.isNotEmpty() }
-                val label = preview ?: event.name?.let { "Running $it…" } ?: return
+                val label = preview ?: event.name?.let { "正在运行 $it…" } ?: return
                 _uiState.update { it.copy(activeToolStatus = label) }
                 transport.think(delegationId, label)
             }

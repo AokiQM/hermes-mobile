@@ -1298,7 +1298,7 @@ class SessionsViewModel(
 
                 is NetworkResult.Failure -> {
                     if (currentActionScope() == owner && historySequence == id) {
-                        val label = if (flag == HistoryFlag.PIN) "Pin" else "Archive"
+                        val label = if (flag == HistoryFlag.PIN) "置顶" else "归档"
                         _uiState.update { it.copy(toastMessage = "$label failed: ${result.error.message}") }
                         invalidateHistoryCaches(owner)
                         if (!actionsOnly) {

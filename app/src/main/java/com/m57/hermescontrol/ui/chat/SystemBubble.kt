@@ -251,7 +251,7 @@ internal fun SystemBubble(
                                     modifier = Modifier.size(16.dp),
                                 )
                                 Spacer(Modifier.width(4.dp))
-                                Text(if (choice == "approve") "Approve" else "Run")
+                                Text(if (choice == "approve") "批准" else "运行")
                             }
                         }
                     }

@@ -132,7 +132,7 @@ fun ClarifyBubble(
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                text = "Answered: $lockedAnswer",
+                                text = "已回答：$lockedAnswer",
                                 style =
                                     MaterialTheme.typography.bodySmall.copy(
                                         textDirection =
@@ -150,7 +150,7 @@ fun ClarifyBubble(
                     if (q.multiSelect) {
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            text = "Select all that apply",
+                            text = "可多选（选全部适用项）",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.fillMaxWidth(),
@@ -289,7 +289,7 @@ fun ClarifyBubble(
                     },
                     enabled = hasAnyInput,
                 ) {
-                    Text(if (isBatch) "Submit All" else "Send")
+                    Text(if (isBatch) "全部提交" else "发送")
                 }
                 TextButton(onClick = onDismiss) {
                     Text("关闭")

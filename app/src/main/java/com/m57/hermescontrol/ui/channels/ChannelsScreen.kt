@@ -381,7 +381,7 @@ private fun GatewayOfflineBanner(gatewayCommand: String) {
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "The gateway is not running. Configure channels here, then start the gateway with:",
+                    text = "网关未运行。先在这里配置渠道，然后启动网关：",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -526,7 +526,7 @@ private fun AdminSection(envPath: String) {
             modifier = Modifier.padding(16.dp),
         ) {
             Text(
-                text = "Admin",
+                text = "管理",
                 style = MaterialTheme.typography.titleSmall,
             )
             Spacer(modifier = Modifier.height(8.dp))

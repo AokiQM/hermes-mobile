@@ -460,13 +460,13 @@ private fun TaskOverviewTab(
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     Text(
-                        text = "Attributes",
+                        text = "属性",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary,
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    MetaRow(label = "Status", value = task.status.uppercase())
+                    MetaRow(label = "状态", value = task.status.uppercase())
 
                     // Editable Assignee
                     Row(
@@ -486,7 +486,7 @@ private fun TaskOverviewTab(
                                 modifier = Modifier.height(32.dp),
                             ) {
                                 Text(
-                                    text = task.assignee ?: "Unassigned",
+                                    text = task.assignee ?: "未指派",
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Medium,
                                 )
@@ -515,12 +515,12 @@ private fun TaskOverviewTab(
                         }
                     }
 
-                    task.priority?.let { MetaRow(label = "Priority", value = it.toString()) }
-                    task.tenant?.let { MetaRow(label = "Tenant", value = it) }
-                    task.workspaceKind?.let { MetaRow(label = "Workspace", value = "$it ${task.workspacePath ?: ""}") }
-                    task.workerPid?.let { MetaRow(label = "Worker PID", value = it.toString()) }
-                    task.workflowTemplateId?.let { MetaRow(label = "Workflow", value = it) }
-                    task.currentStepKey?.let { MetaRow(label = "Step", value = it) }
+                    task.priority?.let { MetaRow(label = "优先级", value = it.toString()) }
+                    task.tenant?.let { MetaRow(label = "租户", value = it) }
+                    task.workspaceKind?.let { MetaRow(label = "工作区", value = "$it ${task.workspacePath ?: ""}") }
+                    task.workerPid?.let { MetaRow(label = "工作进程 PID", value = it.toString()) }
+                    task.workflowTemplateId?.let { MetaRow(label = "工作流", value = it) }
+                    task.currentStepKey?.let { MetaRow(label = "步骤", value = it) }
 
                     Spacer(modifier = Modifier.height(8.dp))
                     HorizontalDivider()
@@ -744,7 +744,7 @@ private fun TaskOverviewTab(
                     } else {
                         SelectionContainer {
                             MarkdownText(
-                                text = task.body?.ifBlank { "No description provided." } ?: "No description provided.",
+                                text = task.body?.ifBlank { "暂无描述。" } ?: "暂无描述。",
                                 textColor = MaterialTheme.colorScheme.onSurface,
                             )
                         }
@@ -764,7 +764,7 @@ private fun TaskOverviewTab(
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
                         Text(
-                            text = "Latest Outcome / Summary",
+                            text = "最新结果 / 摘要",
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
@@ -916,11 +916,11 @@ private fun TaskRunsTab(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box {
                     TextButton(onClick = { filterMenuExpanded = true }) {
-                        Text(if (filterType == "status") "Status" else "Outcome")
+                        Text(if (filterType == "status") "状态" else "结果")
                     }
                     DropdownMenu(expanded = filterMenuExpanded, onDismissRequest = { filterMenuExpanded = false }) {
                         listOf("status", "outcome").forEach { type ->
-                            DropdownMenuItem(text = { Text(type) }, onClick = {
+                            DropdownMenuItem(text = { Text(if (type == "status") "状态" else "结果") }, onClick = {
                                 filterType = type
                                 filterMenuExpanded = false
                             })

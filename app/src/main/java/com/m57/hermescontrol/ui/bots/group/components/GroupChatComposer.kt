@@ -284,7 +284,7 @@ fun GroupChatComposer(
                                 ) {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.Send,
-                                        contentDescription = "Send",
+                                        contentDescription = "发送",
                                         modifier = Modifier.size(18.dp),
                                     )
                                 }

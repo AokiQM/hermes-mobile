@@ -294,7 +294,7 @@ fun SkillsStep(
                                         modifier = Modifier.size(16.dp),
                                     )
                                 } else {
-                                    Text("Add")
+                                    Text("添加")
                                 }
                             }
                         }

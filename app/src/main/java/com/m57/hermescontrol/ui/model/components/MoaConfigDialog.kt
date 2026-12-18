@@ -275,7 +275,7 @@ private fun MoaConfigEditor(
 
         // Default preset indicator
         Text(
-            text = "Default: ${draft.default_preset.ifBlank { "(none)" }}",
+            text = "默认：${draft.default_preset.ifBlank { "(none)" }}",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -378,7 +378,7 @@ private fun MoaConfigEditor(
 
         // Aggregator
         Text(
-            text = "Aggregator",
+            text = "聚合器",
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.Bold,
         )

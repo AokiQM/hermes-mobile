@@ -296,7 +296,7 @@ fun FileViewCard(
         headerActions = {
             if (lines.isNotEmpty()) {
                 Text(
-                    text = "${lines.size} lines",
+                    text = "${lines.size} 行",
                     style =
                         MaterialTheme.typography.labelSmall.copy(
                             fontWeight = FontWeight.Bold,

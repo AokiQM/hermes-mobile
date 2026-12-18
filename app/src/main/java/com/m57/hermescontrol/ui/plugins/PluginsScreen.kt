@@ -850,7 +850,7 @@ internal fun PluginCard(
         subtitle = subtitleText,
         badges = {
             StatusBadge(
-                text = plugin.runtimeStatus ?: "inactive",
+                text = runtimeStatusLabel(plugin.runtimeStatus),
                 status =
                     if (plugin.enabled) {
                         StatusBadgeType.SUCCESS
@@ -1001,3 +1001,10 @@ private fun OrphanPluginCard(
         }
     }
 }
+
+private fun runtimeStatusLabel(status: String?): String =
+    when (status) {
+        null, "", "inactive" -> "未启用"
+        "active", "running", "ready", "ok" -> "运行中"
+        else -> status
+    }

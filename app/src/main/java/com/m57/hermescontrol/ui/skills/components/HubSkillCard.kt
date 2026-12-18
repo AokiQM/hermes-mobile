@@ -28,6 +28,7 @@ import com.m57.hermescontrol.R
 import com.m57.hermescontrol.data.model.HubSkill
 import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
 import com.m57.hermescontrol.ui.common.ExpressiveCircularProgressIndicator as CircularProgressIndicator
+import com.m57.hermescontrol.ui.common.rememberUiTranslation
 
 @Composable
 fun HubSkillCard(
@@ -62,8 +63,9 @@ fun HubSkillCard(
             // ── Category ──
             hubSkill.category?.let { cat ->
                 Spacer(modifier = Modifier.height(2.dp))
+                val catText = rememberUiTranslation(cat)
                 Text(
-                    text = cat,
+                    text = catText,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -72,8 +74,9 @@ fun HubSkillCard(
             // ── Description ──
             hubSkill.description?.let { desc ->
                 Spacer(modifier = Modifier.height(4.dp))
+                val descText = rememberUiTranslation(desc)
                 Text(
-                    text = desc,
+                    text = descText,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 3,

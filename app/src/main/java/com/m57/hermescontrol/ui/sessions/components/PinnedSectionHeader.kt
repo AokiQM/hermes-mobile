@@ -46,7 +46,7 @@ fun PinnedSectionHeader(
         )
         Spacer(modifier = Modifier.width(spacing.xs))
         Text(
-            text = "Pinned ($count)",
+            text = "已置顶（$count）",
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary,
@@ -54,7 +54,7 @@ fun PinnedSectionHeader(
         Spacer(modifier = Modifier.weight(1f))
         Icon(
             imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-            contentDescription = if (expanded) "Collapse pinned sessions" else "Expand pinned sessions",
+            contentDescription = if (expanded) "收起置顶会话" else "展开置顶会话",
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(20.dp),
         )

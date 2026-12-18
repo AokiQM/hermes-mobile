@@ -228,7 +228,7 @@ private fun ConfigContent(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "${state.modifiedKeys.size} change(s) pending",
+                            text = "有 ${state.modifiedKeys.size} 项修改待保存",
                             style = MaterialTheme.typography.bodySmall,
                         )
                         Button(
@@ -426,7 +426,7 @@ private fun FormEditor(
             item(key = "search-meta") {
                 val count = visibleRows.size
                 Text(
-                    text = if (count == 1) "1 result" else "$count results",
+                    text = if (count == 1) "1 条结果" else "$count 条结果",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = 4.dp),

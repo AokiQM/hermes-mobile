@@ -424,7 +424,7 @@ fun KanbanScreen(
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text(if (isMultiSelectMode) "Exit Multi-Select" else "Select Multiple") },
+                        text = { Text(if (isMultiSelectMode) "退出多选" else "多选") },
                         onClick = {
                             showBoardMenu = false
                             isMultiSelectMode = !isMultiSelectMode
@@ -1023,7 +1023,7 @@ fun KanbanScreen(
                                         .fillMaxWidth(),
                             ) {
                                 Text(
-                                    text = "${selectedTaskIds.size} selected",
+                                    text = "已选 ${selectedTaskIds.size} 项",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                 )

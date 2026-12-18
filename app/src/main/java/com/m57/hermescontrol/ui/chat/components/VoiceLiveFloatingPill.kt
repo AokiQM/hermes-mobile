@@ -208,7 +208,7 @@ fun VoiceLiveFloatingPillPreview() {
                                 VoiceLiveCaption(
                                     id = "c1",
                                     speaker = LiveSpeaker.ASSISTANT,
-                                    text = "Ready when you are.",
+                                    text = "准备好了就开始吧。",
                                 ),
                             ),
                     ),

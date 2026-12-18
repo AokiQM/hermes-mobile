@@ -379,7 +379,7 @@ private fun ModelStep(
                                 if (isSelected) {
                                     Icon(
                                         imageVector = Icons.Default.Check,
-                                        contentDescription = "Selected",
+                                        contentDescription = "已选",
                                         tint = MaterialTheme.colorScheme.secondary,
                                     )
                                 }

@@ -471,13 +471,13 @@ fun KanbanCreateTaskDialog(
                                         .padding(vertical = 4.dp),
                             ) {
                                 Text(
-                                    text = "Estimated Tokens: ${est.tokens ?: "N/A"}",
+                                    text = "预估 Token：${est.tokens ?: "无"}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
                                 if (!est.complexity.isNullOrBlank()) {
                                     Text(
-                                        text = "Complexity: ${est.complexity}",
+                                        text = "复杂度：${est.complexity}",
                                         style = MaterialTheme.typography.bodySmall,
                                     )
                                 }
@@ -509,7 +509,7 @@ fun KanbanCreateTaskDialog(
                             CircularProgressIndicator(modifier = Modifier.size(12.dp), strokeWidth = 1.5.dp)
                             Spacer(modifier = Modifier.width(4.dp))
                         }
-                        Text(if (estimate != null) "Re-estimate" else "Estimate tokens")
+                        Text(if (estimate != null) "重新估算" else "估算 Token")
                     }
                 }
             }

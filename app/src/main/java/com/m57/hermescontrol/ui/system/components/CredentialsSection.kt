@@ -45,7 +45,7 @@ fun LazyListScope.credentialsSection(
                 val hasCreds = state.credentials.any { it.entries?.isNotEmpty() == true }
                 if (hasCreds) {
                     Text(
-                        text = "${state.credentials.sumOf { it.entries?.size ?: 0 }} key(s)",
+                        text = "${state.credentials.sumOf { it.entries?.size ?: 0 }} 个密钥",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

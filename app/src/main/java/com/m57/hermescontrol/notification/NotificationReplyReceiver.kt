@@ -66,7 +66,7 @@ open class NotificationReplyReceiver : BroadcastReceiver() {
             .Builder(context, ChatNotificationService.CHAT_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(AgentDisplayName.current.value)
-            .setContentText("Replied")
+            .setContentText("已回复")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .addExtras(

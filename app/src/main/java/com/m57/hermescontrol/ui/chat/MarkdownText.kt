@@ -598,7 +598,7 @@ private fun MarkdownBlockList(
                 )
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = "Footnotes",
+                        text = "脚注",
                         color = textColor,
                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                         modifier = Modifier.padding(bottom = 2.dp),

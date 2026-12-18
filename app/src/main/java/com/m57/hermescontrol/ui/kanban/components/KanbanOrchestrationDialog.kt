@@ -261,7 +261,7 @@ private fun ProfileDescriptionEditor(
                     if (profile.isDefault) {
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "(Default)",
+                            text = "（默认）",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
                         )

@@ -192,7 +192,7 @@ fun GifImageThumbnail(
                 ) {
                     Icon(
                         imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = if (isPlaying) "Pause GIF" else "Play GIF",
+                        contentDescription = if (isPlaying) "暂停 GIF" else "播放 GIF",
                         modifier = Modifier.size(14.dp),
                         tint = MaterialTheme.colorScheme.onSurface,
                     )

@@ -101,7 +101,7 @@ fun ContextDetailSheet(
                     color = barColor,
                 )
                 Text(
-                    text = "of ${full?.let { formatTokens(it) } ?: "—"}",
+                    text = "/ ${full?.let { formatTokens(it) } ?: "—"}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -169,8 +169,8 @@ fun ContextDetailSheet(
                     )
                     ContextRow(label = stringResource(R.string.context_cache_read), value = breakdown.cacheReadTokens)
                     ContextRow(label = stringResource(R.string.context_cache_write), value = breakdown.cacheWriteTokens)
-                    ContextRow(label = "Reasoning", value = breakdown.reasoningTokens)
-                    ContextRow(label = "Messages", value = breakdown.messageCount.toLong(), isCount = true)
+                    ContextRow(label = "推理", value = breakdown.reasoningTokens)
+                    ContextRow(label = "消息", value = breakdown.messageCount.toLong(), isCount = true)
 
                     Text(
                         text = stringResource(R.string.context_tokens_note),

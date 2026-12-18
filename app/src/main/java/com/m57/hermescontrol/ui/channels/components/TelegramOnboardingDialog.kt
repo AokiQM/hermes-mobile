@@ -117,7 +117,7 @@ internal fun TelegramOnboardingDialog(
                         state.onboardingDetectedOwnerId?.let { ownerId ->
                             if (state.onboardingAllowedIds.contains(ownerId)) {
                                 Text(
-                                    text = "$ownerId (owner detected)",
+                                    text = "$ownerId（检测到主人）",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary,
                                 )

@@ -199,7 +199,7 @@ fun FullBleedChatList(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = compressionStatus ?: "⏳ Compressing context...",
+                                text = compressionStatus ?: "⏳ 正在压缩上下文…",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

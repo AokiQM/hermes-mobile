@@ -1053,7 +1053,7 @@ fun SessionsScreen(
                                         }
                                         item(key = "history_header") {
                                             Text(
-                                                text = "History",
+                                                text = "历史",
                                                 style = MaterialTheme.typography.labelLarge,
                                                 fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,

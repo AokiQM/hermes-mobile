@@ -57,15 +57,15 @@ object KanbanEventFormatter {
         fun col(key: String): String? {
             val raw = str(key) ?: return null
             return when (raw.lowercase()) {
-                "triage" -> "Triage"
-                "todo" -> "Todo"
-                "scheduled" -> "Scheduled"
-                "ready" -> "Ready"
-                "running" -> "Running"
-                "blocked" -> "Blocked"
-                "review" -> "Review"
-                "done" -> "Done"
-                "archived" -> "Archived"
+                "triage" -> "待分类"
+                "todo" -> "待办"
+                "scheduled" -> "已排期"
+                "ready" -> "就绪"
+                "running" -> "运行中"
+                "blocked" -> "已阻塞"
+                "review" -> "待审核"
+                "done" -> "完成"
+                "archived" -> "已归档"
                 else -> raw.replaceFirstChar { it.uppercase() }
             }
         }
@@ -74,7 +74,7 @@ object KanbanEventFormatter {
             "created" -> {
                 val status = col("status") ?: "Todo"
                 val assignee = str("assignee")
-                val label = if (assignee != null) "Created in $status by $assignee" else "Created in $status"
+                val label = if (assignee != null) "在 $status 由 $assignee 创建" else "在 $status 创建"
                 FormattedKanbanEvent(
                     label = label,
                     message = if (assignee != null) KanbanEventMessage.CREATED_BY else KanbanEventMessage.CREATED,
@@ -88,11 +88,11 @@ object KanbanEventFormatter {
                 val parent = str("parent")
                 val detail =
                     when (reason) {
-                        "parent_reopened" -> if (parent != null) "Parent $parent reopened" else "Parent reopened"
+                        "parent_reopened" -> if (parent != null) "父任务 $parent 已重新打开" else "父任务已重新打开"
                         else -> reason
                     }
                 FormattedKanbanEvent(
-                    label = "Moved to $targetStatus",
+                    label = "移到 $targetStatus",
                     detail = detail,
                     message = KanbanEventMessage.MOVED,
                     arguments = listOf(targetStatus),
@@ -102,16 +102,16 @@ object KanbanEventFormatter {
             "assigned" -> {
                 val assignee = str("assignee")
                 FormattedKanbanEvent(
-                    label = if (assignee != null) "Assigned to $assignee" else "Unassigned",
+                    label = if (assignee != null) "指派给 $assignee" else "未指派",
                     message = if (assignee != null) KanbanEventMessage.ASSIGNED else KanbanEventMessage.UNASSIGNED,
                     arguments = listOfNotNull(assignee),
                 )
             }
 
             "commented" -> {
-                val author = str("author") ?: "someone"
+                val author = str("author") ?: "某人"
                 FormattedKanbanEvent(
-                    label = "Comment by $author",
+                    label = "$author 评论了",
                     message = KanbanEventMessage.COMMENTED,
                     arguments = listOf(author),
                 )
@@ -120,7 +120,7 @@ object KanbanEventFormatter {
             "claimed" -> {
                 val source = str("source_status")
                 FormattedKanbanEvent(
-                    label = if (source == "review") "Claimed for review" else "Claimed by worker",
+                    label = if (source == "review") "认领待审核" else "由工作进程认领",
                     message =
                         if (source ==
                             "review"
@@ -135,7 +135,7 @@ object KanbanEventFormatter {
             "spawned" -> {
                 val pid = str("pid") ?: payloadMap["pid"]?.toString()
                 FormattedKanbanEvent(
-                    label = "Worker started",
+                    label = "工作进程已启动",
                     detail = if (pid != null && pid != "null") "PID $pid" else null,
                     message = KanbanEventMessage.WORKER_STARTED,
                     arguments = listOfNotNull(pid?.takeIf { it != "null" }),
@@ -143,17 +143,17 @@ object KanbanEventFormatter {
             }
 
             "completed" -> {
-                FormattedKanbanEvent(label = "Completed", message = KanbanEventMessage.COMPLETED)
+                FormattedKanbanEvent(label = "已完成", message = KanbanEventMessage.COMPLETED)
             }
 
             "blocked" -> {
                 val reason = str("reason")
-                FormattedKanbanEvent(label = "Blocked", detail = reason, message = KanbanEventMessage.BLOCKED)
+                FormattedKanbanEvent(label = "已阻塞", detail = reason, message = KanbanEventMessage.BLOCKED)
             }
 
             "unblocked" -> {
                 val status = col("status")
-                val label = if (status != null) "Unblocked ($status)" else "Unblocked"
+                val label = if (status != null) "已解除阻塞（$status）" else "已解除阻塞"
                 FormattedKanbanEvent(
                     label = label,
                     message = KanbanEventMessage.UNBLOCKED,
@@ -163,30 +163,30 @@ object KanbanEventFormatter {
 
             "reclaimed" -> {
                 val reason = str("reason")
-                FormattedKanbanEvent(label = "Reclaimed", detail = reason, message = KanbanEventMessage.RECLAIMED)
+                FormattedKanbanEvent(label = "已回收", detail = reason, message = KanbanEventMessage.RECLAIMED)
             }
 
             "specified" -> {
-                FormattedKanbanEvent(label = "Specified", message = KanbanEventMessage.SPECIFIED)
+                FormattedKanbanEvent(label = "已细化", message = KanbanEventMessage.SPECIFIED)
             }
 
             "promoted" -> {
-                FormattedKanbanEvent(label = "Promoted to ready", message = KanbanEventMessage.PROMOTED)
+                FormattedKanbanEvent(label = "已提升为就绪", message = KanbanEventMessage.PROMOTED)
             }
 
             "scheduled" -> {
                 val reason = str("reason")
-                FormattedKanbanEvent(label = "Scheduled", detail = reason, message = KanbanEventMessage.SCHEDULED)
+                FormattedKanbanEvent(label = "已排期", detail = reason, message = KanbanEventMessage.SCHEDULED)
             }
 
             "archived" -> {
-                FormattedKanbanEvent(label = "Archived", message = KanbanEventMessage.ARCHIVED)
+                FormattedKanbanEvent(label = "已归档", message = KanbanEventMessage.ARCHIVED)
             }
 
             "reprioritized" -> {
                 val priority = str("priority") ?: payloadMap["priority"]?.toString() ?: "?"
                 FormattedKanbanEvent(
-                    label = "Priority set to $priority",
+                    label = "优先级设为 $priority",
                     message = KanbanEventMessage.PRIORITY,
                     arguments = listOf(priority),
                 )

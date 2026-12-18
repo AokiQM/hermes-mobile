@@ -1241,10 +1241,10 @@ private fun CronJobsListCardPreview() {
                         horizontalArrangement = Arrangement.End,
                     ) {
                         IconButton(onClick = {}) {
-                            Icon(Icons.Filled.Edit, contentDescription = "Edit")
+                            Icon(Icons.Filled.Edit, contentDescription = "编辑")
                         }
                         IconButton(onClick = {}) {
-                            Icon(Icons.Filled.Stop, contentDescription = "Stop", tint = MaterialTheme.colorScheme.error)
+                            Icon(Icons.Filled.Stop, contentDescription = "停止", tint = MaterialTheme.colorScheme.error)
                         }
                     }
                 }

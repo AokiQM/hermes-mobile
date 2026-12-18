@@ -859,7 +859,7 @@ fun ChatScreen(
                                                     redact = true,
                                                 ),
                                             )
-                                        val text = result.content ?: result.file ?: "Chat export completed"
+                                        val text = result.content ?: result.file ?: "聊天导出完成"
                                         val sendIntent =
                                             Intent().apply {
                                                 action = Intent.ACTION_SEND
