@@ -126,7 +126,9 @@ fun AccountConnectorsBody(
                                 verticalArrangement = Arrangement.spacedBy(spacing.sm),
                             ) {
                                 Text(connector.name, style = MaterialTheme.typography.titleMedium)
-                                if (connector.description.isNotBlank()) Text(rememberUiTranslation(connector.description))
+                                if (connector.description.isNotBlank()) {
+                                    Text(rememberUiTranslation(connector.description))
+                                }
                                 Text(
                                     current?.connectionStatus
                                         ?: stringResource(R.string.account_connectors_not_connected),
@@ -201,7 +203,10 @@ fun AccountConnectorsBody(
                                                         stringResource(R.string.account_connectors_policy_locked),
                                                     )
                                                 }
-                                                Text(rememberUiTranslation(tool.description), style = MaterialTheme.typography.bodySmall)
+                                                Text(
+                                                    text = rememberUiTranslation(tool.description),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                )
                                                 Text(tool.facet, style = MaterialTheme.typography.labelSmall)
                                             }
                                         }
