@@ -384,7 +384,14 @@ object RuntimeInstaller {
                 "export UV_PYTHON_DOWNLOADS=never; " +
                 "export UV_LINK_MODE=copy; " +
                 "cd /opt/hermes && uv sync --frozen --no-dev 2>&1"
-        val res = LocalBackend.runSuResult(context, "chroot '" + rootfs.absolutePath + "' /bin/sh -c '" + inner + "'")
+        // chroot 里必须挂上 /dev（没有 /dev/null 时 uv 无法探测 Python 解释器，会报
+        // “Could not detect either glibc version nor musl libc version”）以及 /proc /sys。
+        val rfs = rootfs.absolutePath
+        val mounts =
+            "mount --bind /dev '" + rfs + "/dev' 2>/dev/null; " +
+                "mount -t proc proc '" + rfs + "/proc' 2>/dev/null; " +
+                "mount -t sysfs sys '" + rfs + "/sys' 2>/dev/null; "
+        val res = LocalBackend.runSuResult(context, mounts + "chroot '" + rfs + "' /bin/sh -c '" + inner + "'")
         return Pair(res.code, res.output)
     }
 
