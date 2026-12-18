@@ -265,9 +265,8 @@ object RuntimeInstaller {
         runtime.mkdirs()
         val plain = extractPlain(tar, runtime)
         if (plain.first != 0) {
-            error =
-                "解压失败（su rc=" + su.code + "，普通 rc=" + plain.first + "）：" +
-                    plain.second.takeLast(160)
+            val detail = plain.second.takeLast(160)
+            error = "解压失败（su rc=" + su.code + "，普通 rc=" + plain.first + "）：" + detail
             LocalBackend.log(context, "install: plain tar failed: " + plain.second.take(300))
             return false
         }
