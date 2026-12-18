@@ -20,7 +20,7 @@ jobs:
         run: |
           docker run --name hermes-base --platform linux/arm64 python:3.14-alpine sh -c '
             set -e
-            apk add --no-cache git bash curl
+            apk add --no-cache git bash curl build-base libffi-dev openssl-dev
             python3 -m pip install --no-cache-dir uv
             python3 --version
             uv --version
