@@ -68,8 +68,7 @@ private val PROVIDER_TYPES =
 
 private val THINKING_LEVELS = listOf("off", "low", "high", "max")
 
-private fun typeLabel(type: String): String =
-    PROVIDER_TYPES.firstOrNull { it.id == type }?.label ?: type
+private fun typeLabel(type: String): String = PROVIDER_TYPES.firstOrNull { it.id == type }?.label ?: type
 
 private fun maskKey(key: String): String {
     val trimmed = key.trim()
@@ -103,7 +102,7 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val status = LocalHermesStatusColors.current
-    var providers by remember { mutableStateOf(ConfigAssistant.loadProviders(context)) }
+    var providers by remember { mutableStateOf<List<Provider>>(ConfigAssistant.loadProviders(context)) }
     var activeId by remember { mutableStateOf(ConfigAssistant.activeId(context)) }
     var expandedProvider by remember { mutableStateOf(activeId ?: providers.firstOrNull()?.id ?: "") }
     var expandedModel by remember { mutableStateOf("") }
@@ -186,9 +185,12 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
             val expanded = expandedProvider == provider.id
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().clickable {
-                        expandedProvider = if (expanded) "" else provider.id
-                    },
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                expandedProvider = if (expanded) "" else provider.id
+                            },
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -279,10 +281,13 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth().clickable {
-                                    expandedModel =
-                                        if (isExpanded) "" else provider.id + "::" + model.name
-                                },
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            expandedModel =
+                                                if (isExpanded) "" else provider.id + "::" + model.name
+                                        },
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -338,13 +343,7 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
                                     model = model,
                                     provider = provider,
                                     onChanged = { nextModel ->
-                                        replaceProvider(
-                                            provider.copy(
-                                                models = provider.models.map { m ->
-                                                    if (m.name == model.name) nextModel else m
-                                                },
-                                            ),
-                                        )
+                                        replaceProvider(withModel(provider, model.name, nextModel))
                                     },
                                 )
                             }
@@ -518,12 +517,9 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
                                 onClick = {
                                     val key = newAccountKey.trim()
                                     if (key.isNotBlank()) {
-                                        editAccounts =
-                                            editAccounts +
-                                                ProviderAccount(
-                                                    id = "a" + System.currentTimeMillis(),
-                                                    key = key,
-                                                )
+                                        val newId = "a" + System.currentTimeMillis()
+                                        val acc = ProviderAccount(id = newId, key = key)
+                                        editAccounts = editAccounts + acc
                                         newAccountKey = ""
                                         addingAccount = false
                                     }
@@ -696,6 +692,18 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
             },
         )
     }
+}
+
+private fun withModel(
+    provider: Provider,
+    modelName: String,
+    next: ProviderModel,
+): Provider {
+    val updated = mutableListOf<ProviderModel>()
+    for (m in provider.models) {
+        updated.add(if (m.name == modelName) next else m)
+    }
+    return provider.copy(models = updated)
 }
 
 private fun isActiveProvider(

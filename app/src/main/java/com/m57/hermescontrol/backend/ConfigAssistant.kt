@@ -127,7 +127,9 @@ object ConfigAssistant {
                 if (base.contains("/openai")) base + "/models" else base + "/models?key=" + key
             }
 
-            else -> base + "/models"
+            else -> {
+                base + "/models"
+            }
         }
     }
 
@@ -148,7 +150,9 @@ object ConfigAssistant {
                 }
             }
 
-            else -> connection.setRequestProperty("Authorization", "Bearer " + key)
+            else -> {
+                connection.setRequestProperty("Authorization", "Bearer " + key)
+            }
         }
     }
 
@@ -401,55 +405,59 @@ object ConfigAssistant {
         val provider = list.firstOrNull { it.id == id } ?: list.firstOrNull() ?: return
         val activeModel = provider.models.firstOrNull { it.name == provider.model }
         val modelName = provider.model.ifBlank { activeModel?.name ?: provider.models.firstOrNull()?.name ?: "" }
-        val content = buildString {
-            append("HERMES_MODEL=").append(modelName).append("\n")
-            append("OPENAI_API_KEY=").append(provider.apiKey).append("\n")
-            when (provider.type) {
-                "anthropic" -> {
-                    append("ANTHROPIC_API_KEY=").append(provider.apiKey).append("\n")
-                    append("ANTHROPIC_BASE_URL=").append(provider.baseUrl).append("\n")
-                }
+        val content =
+            buildString {
+                append("HERMES_MODEL=").append(modelName).append("\n")
+                append("OPENAI_API_KEY=").append(provider.apiKey).append("\n")
+                when (provider.type) {
+                    "anthropic" -> {
+                        append("ANTHROPIC_API_KEY=").append(provider.apiKey).append("\n")
+                        append("ANTHROPIC_BASE_URL=").append(provider.baseUrl).append("\n")
+                    }
 
-                "deepseek" -> {
-                    append("DEEPSEEK_API_KEY=").append(provider.apiKey).append("\n")
-                    append("DEEPSEEK_BASE_URL=").append(provider.baseUrl).append("\n")
-                }
+                    "deepseek" -> {
+                        append("DEEPSEEK_API_KEY=").append(provider.apiKey).append("\n")
+                        append("DEEPSEEK_BASE_URL=").append(provider.baseUrl).append("\n")
+                    }
 
-                "openrouter" -> {
-                    append("OPENROUTER_API_KEY=").append(provider.apiKey).append("\n")
-                    append("OPENROUTER_BASE_URL=").append(provider.baseUrl).append("\n")
-                }
+                    "openrouter" -> {
+                        append("OPENROUTER_API_KEY=").append(provider.apiKey).append("\n")
+                        append("OPENROUTER_BASE_URL=").append(provider.baseUrl).append("\n")
+                    }
 
-                "zai" -> {
-                    append("GLM_API_KEY=").append(provider.apiKey).append("\n")
-                    append("GLM_BASE_URL=").append(provider.baseUrl).append("\n")
-                }
+                    "zai" -> {
+                        append("GLM_API_KEY=").append(provider.apiKey).append("\n")
+                        append("GLM_BASE_URL=").append(provider.baseUrl).append("\n")
+                    }
 
-                "kimi" -> {
-                    append("KIMI_API_KEY=").append(provider.apiKey).append("\n")
-                    append("KIMI_BASE_URL=").append(provider.baseUrl).append("\n")
-                }
+                    "kimi" -> {
+                        append("KIMI_API_KEY=").append(provider.apiKey).append("\n")
+                        append("KIMI_BASE_URL=").append(provider.baseUrl).append("\n")
+                    }
 
-                "alibaba" -> {
-                    append("DASHSCOPE_API_KEY=").append(provider.apiKey).append("\n")
-                    append("DASHSCOPE_BASE_URL=").append(provider.baseUrl).append("\n")
-                }
+                    "alibaba" -> {
+                        append("DASHSCOPE_API_KEY=").append(provider.apiKey).append("\n")
+                        append("DASHSCOPE_BASE_URL=").append(provider.baseUrl).append("\n")
+                    }
 
-                else -> append("OPENAI_BASE_URL=").append(provider.baseUrl).append("\n")
+                    else -> {
+                        append("OPENAI_BASE_URL=").append(provider.baseUrl).append("\n")
+                    }
+                }
             }
-        }
         File(context.filesDir, "hermes.env").writeText(content)
         val home = LocalBackend.homeDir(context)
         if (!home.exists()) {
             home.mkdirs()
         }
         File(home, ".env").writeText(content)
-        val values = linkedMapOf(
-            "default" to modelName.trim(),
-            "provider" to hermesProvider(provider.type),
-            "base_url" to apiRoot(provider.baseUrl),
-            "api_key" to provider.apiKey.trim(),
-        )
+        val values =
+            linkedMapOf(
+                "default" to modelName.trim(),
+                "provider" to hermesProvider(provider.type),
+                "base_url" to apiRoot(provider.baseUrl),
+                "api_key" to provider.apiKey.trim(),
+            )
         if (activeModel != null && activeModel.contextK > 0) {
             values["context_length"] = (activeModel.contextK * 1024).toString()
         }
