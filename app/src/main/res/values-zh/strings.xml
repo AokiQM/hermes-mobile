@@ -2668,4 +2668,34 @@
     <string name="voice_live_mute">静音麦克风</string>
     <string name="voice_live_unmute">取消静音</string>
     <string name="voice_live_hang_up">挂断</string>
+  <string-array name="pet_bubble_run">
+    <item>工作中…</item>
+    <item>冲鸭…</item>
+    <item>努力中…</item>
+  </string-array>
+  <string-array name="pet_bubble_review">
+    <item>思考中…</item>
+    <item>琢磨中…</item>
+    <item>阅读中…</item>
+  </string-array>
+  <string-array name="pet_bubble_waiting">
+    <item>轮到你了</item>
+    <item>需要你</item>
+    <item>等待中…</item>
+  </string-array>
+  <string-array name="pet_bubble_wave">
+    <item>搞定！</item>
+    <item>都好了！</item>
+    <item>完成！</item>
+  </string-array>
+  <string-array name="pet_bubble_jump">
+    <item>漂亮！</item>
+    <item>耶！</item>
+    <item>全部完成！</item>
+  </string-array>
+  <string-array name="pet_bubble_failed">
+    <item>哎呀</item>
+    <item>出笋子了</item>
+    <item>失败了</item>
+  </string-array>
 </resources>

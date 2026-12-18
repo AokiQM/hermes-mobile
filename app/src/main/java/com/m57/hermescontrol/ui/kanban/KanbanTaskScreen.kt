@@ -90,6 +90,7 @@ import com.m57.hermescontrol.ui.common.HermesTooltip
 import com.m57.hermescontrol.ui.common.NavIcon
 import com.m57.hermescontrol.ui.common.SkeletonListState
 import com.m57.hermescontrol.ui.common.ToastEffect
+import com.m57.hermescontrol.ui.common.rememberUiTranslation
 import com.m57.hermescontrol.ui.kanban.components.KanbanModelOverrideEditor
 import com.m57.hermescontrol.util.StreamingUriRequestBody
 import kotlinx.coroutines.CancellationException
@@ -432,7 +433,7 @@ private fun TaskOverviewTab(
                                 }
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = diag.detail,
+                                    text = rememberUiTranslation(diag.detail),
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                                 if (diag.actions.any { it.kind == "reclaim" }) {
@@ -1175,7 +1176,7 @@ private fun TaskActivityTab(
                         )
                         if (!formatted.detail.isNullOrBlank()) {
                             Text(
-                                text = formatted.detail,
+                                text = rememberUiTranslation(formatted.detail),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

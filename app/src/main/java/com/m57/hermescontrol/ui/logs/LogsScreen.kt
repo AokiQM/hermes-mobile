@@ -57,6 +57,7 @@ import com.m57.hermescontrol.ui.common.NavIcon
 import com.m57.hermescontrol.ui.common.SearchBar
 import com.m57.hermescontrol.ui.common.SkeletonListState
 import com.m57.hermescontrol.ui.common.ToastEffect
+import com.m57.hermescontrol.ui.common.rememberUiTranslation
 import kotlinx.coroutines.launch
 
 private data class LogsFilterOption(
@@ -305,7 +306,7 @@ private fun FilterChipRow(
             FilterChip(
                 selected = isSelected,
                 onClick = { onSelected(option.value) },
-                label = { Text(option.label) },
+                label = { Text(rememberUiTranslation(option.label)) },
                 leadingIcon =
                     if (isSelected) {
                         {

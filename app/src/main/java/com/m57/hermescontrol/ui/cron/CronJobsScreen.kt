@@ -1053,7 +1053,7 @@ private fun BlueprintStartFromDropdown(
             )
             blueprints.forEach { blueprint ->
                 DropdownMenuItem(
-                    text = { Text(blueprint.title) },
+                    text = { Text(rememberUiTranslation(blueprint.title)) },
                     onClick = {
                         onSelect(blueprint.key)
                         expanded = false
@@ -1096,7 +1096,7 @@ private fun BlueprintSlotField(
             OutlinedTextField(
                 value = value,
                 onValueChange = onValueChange,
-                label = { Text(field.label) },
+                label = { Text(rememberUiTranslation(field.label)) },
                 placeholder =
                     if (field.type == "time") {
                         { Text(stringResource(R.string.cron_edit_hint_time)) }

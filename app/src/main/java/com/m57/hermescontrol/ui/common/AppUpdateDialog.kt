@@ -48,6 +48,7 @@ import com.m57.hermescontrol.data.update.AppUpdateState
 import com.m57.hermescontrol.data.update.parseReleaseNotes
 import com.m57.hermescontrol.data.update.releaseTag
 import com.m57.hermescontrol.theme.HermesControlTheme
+import com.m57.hermescontrol.ui.common.rememberUiTranslation
 import com.m57.hermescontrol.ui.settings.components.KO_FI_URL
 import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
 import com.m57.hermescontrol.ui.common.ExpressiveIconButton as IconButton
@@ -310,7 +311,7 @@ private fun AppUpdateCard(
                 is AppUpdateState.Error -> {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            text = state.message,
+                            text = rememberUiTranslation(state.message),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                         )

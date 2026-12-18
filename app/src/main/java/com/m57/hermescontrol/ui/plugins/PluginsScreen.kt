@@ -582,7 +582,7 @@ private fun UpdateAllSummarySheet(
                         Text(text = row.name, style = MaterialTheme.typography.titleSmall)
                         if (row.detail.isNotBlank()) {
                             Text(
-                                text = row.detail,
+                                text = rememberUiTranslation(row.detail),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -607,7 +607,7 @@ private fun UpdateAllSummarySheet(
                         Text(text = skip.name, style = MaterialTheme.typography.bodyMedium)
                         if (skip.reason.isNotBlank()) {
                             Text(
-                                text = skip.reason,
+                                text = rememberUiTranslation(skip.reason),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
