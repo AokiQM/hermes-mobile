@@ -101,6 +101,7 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
             val err = RuntimeInstaller.error
             installing = false
             updating = false
+            withContext(Dispatchers.IO) { LocalBackend.refreshState(context) }
             installedVer = HermesUpdater.installedVersion(context)
             state = LocalBackend.state
             if (ok) {
@@ -136,6 +137,22 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
         }
     }
 
+    fun runLatest() {
+        if (updating || installing) {
+            return
+        }
+        scope.launch {
+            message = "正在获取最新版本…"
+            val latest = withContext(Dispatchers.IO) { HermesUpdater.fetchLatest() }
+            val target = latest.tag.ifBlank { "main" }
+            if (latest.tag.isNotBlank()) {
+                latestTag = latest.tag
+                versionStatus = "最新发布：" + latest.tag
+            }
+            runHermes(target)
+        }
+    }
+
     fun runBase() {
         if (installing) {
             return
@@ -148,13 +165,14 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                     RuntimeInstaller.installBase(context)
                 }
             val err = RuntimeInstaller.error
+            withContext(Dispatchers.IO) { LocalBackend.refreshState(context) }
+            state = LocalBackend.state
+            installing = false
             if (ok) {
                 message = "基础环境安装完成"
-                installing = false
                 installedVer = ""
-                runHermes(latestTag.ifBlank { "main" })
+                runLatest()
             } else {
-                installing = false
                 message =
                     when {
                         err == "已取消" -> "已取消，临时文件已清理"
@@ -174,6 +192,8 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
 
     LaunchedEffect(Unit) {
         installedVer = withContext(Dispatchers.IO) { HermesUpdater.installedVersion(context) }
+        withContext(Dispatchers.IO) { LocalBackend.refreshState(context) }
+        state = LocalBackend.state
         val who = withContext(Dispatchers.IO) { LocalBackend.runSuString(context, "id") }
         rootStatus = if (who.contains("uid=0")) "granted" else "denied"
     }
@@ -313,7 +333,7 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (installing) {
+                if (installing && !updating) {
                     ExpressiveLinearProgressIndicator(
                         progress = { progress / 100f },
                         modifier = Modifier.fillMaxWidth(),
@@ -488,7 +508,7 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                         enabled = !checkingVersion,
                     ) { Text(if (checkingVersion) "检查中…" else "检查更新") }
                     ExpressiveTextButton(
-                        onClick = { runHermes(latestTag.ifBlank { "main" }) },
+                        onClick = { runLatest() },
                         enabled = !updating && !installing,
                     ) { Text(if (updating) "安装中…" else "安装 / 更新到最新版") }
                     ExpressiveTextButton(

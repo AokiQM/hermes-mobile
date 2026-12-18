@@ -110,9 +110,8 @@ object LocalBackend {
         if (!rootfs.isDirectory) {
             return false
         }
-        // 需要基础层（base）与 Hermes（源码+依赖）两个标记都在才算可用；
-        // 半残的旧目录没有标记，会被判为未安装。
-        return baseMarker(context).exists() && hermesMarker(context).exists()
+        // 需要基础层真实已装（标记+文件）且 Hermes 标记在才算可用
+        return isBaseInstalled(context) && hermesMarker(context).exists()
     }
 
     fun httpStatus(

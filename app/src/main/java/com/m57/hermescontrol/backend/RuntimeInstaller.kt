@@ -324,6 +324,12 @@ object RuntimeInstaller {
                 running = false
                 return false
             }
+            if (!File(rootfs, "opt/venv/bin/hermes").exists()) {
+                error = "hermes 启动器缺失（/opt/venv/bin/hermes）"
+                LocalBackend.log(context, "hermes: launcher missing")
+                running = false
+                return false
+            }
             LocalBackend.hermesMarker(context).writeText(ver)
             tar.delete()
             progress = 100
