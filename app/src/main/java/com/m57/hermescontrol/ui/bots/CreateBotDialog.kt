@@ -200,7 +200,7 @@ fun CreateBotDialog(
                         FilterChip(
                             selected = selectedShape == shape,
                             onClick = { selectedShape = shape },
-                            label = { Text(shape.replaceFirstChar { it.uppercase() }) },
+                            label = { Text(shapeLabel(shape)) },
                         )
                     }
                 }
@@ -292,3 +292,12 @@ fun CreateBotDialog(
         },
     )
 }
+
+private fun shapeLabel(shape: String): String =
+    when (shape) {
+        "circle" -> "圆形"
+        "square" -> "方形"
+        "rounded" -> "圆角"
+        "hexagon" -> "六边形"
+        else -> shape
+    }

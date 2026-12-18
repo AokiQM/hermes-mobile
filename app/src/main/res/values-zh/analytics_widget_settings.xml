@@ -1,0 +1,24 @@
+<resources>
+    <string name="widget_title_tokens">Token 用量</string>
+    <string name="widget_title_daily_activity">每日活跃</string>
+    <string name="widget_settings_title">Token 用量时间范围</string>
+    <string name="widget_last_24_hours">最近 24 小时</string>
+    <string name="widget_last_7_days">最近 7 天</string>
+    <string name="widget_last_30_days">最近 30 天</string>
+    <string name="widget_last_90_days">最近 90 天</string>
+    <string name="widget_last_year">最近 365 天</string>
+    <string name="widget_24_hours">24 小时</string>
+    <string name="widget_7_days">7 天</string>
+    <string name="widget_30_days">30 天</string>
+    <string name="widget_90_days">90 天</string>
+    <string name="widget_1_year">1 年</string>
+    <string name="widget_all_time">全部时间</string>
+    <string name="widget_loading">正在检查网关…</string>
+    <string name="widget_no_connection">连接 Hermes</string>
+    <string name="widget_unavailable">网关数据不可用</string>
+    <string name="widget_gateway_upgrade">全部时间需更新网关</string>
+    <string name="widget_hidden_by_app_lock">已被应用锁隐藏</string>
+    <string name="widget_updated_at">更新于 %1$s</string>
+    <string name="widget_stale_at">已过期 · %1$s</string>
+    <string name="widget_save">保存</string>
+</resources>

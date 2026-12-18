@@ -292,7 +292,7 @@ fun ClarifyBubble(
                     Text(if (isBatch) "Submit All" else "Send")
                 }
                 TextButton(onClick = onDismiss) {
-                    Text("Dismiss")
+                    Text("关闭")
                 }
             }
         }

@@ -203,11 +203,11 @@ internal fun TelegramOnboardingDialog(
         dismissButton = {
             when (state.onboardingPhase) {
                 OnboardingPhase.READY -> {
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
+                    TextButton(onClick = onDismiss) { Text("取消") }
                 }
 
                 OnboardingPhase.WAITING -> {
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
+                    TextButton(onClick = onDismiss) { Text("取消") }
                 }
 
                 OnboardingPhase.IDLE, OnboardingPhase.STARTING, OnboardingPhase.APPLYING -> {}

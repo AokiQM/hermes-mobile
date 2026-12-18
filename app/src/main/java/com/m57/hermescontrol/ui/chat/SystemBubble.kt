@@ -184,7 +184,7 @@ internal fun SystemBubble(
                                     modifier = Modifier.size(16.dp),
                                 )
                                 Spacer(Modifier.width(4.dp))
-                                Text("Deny")
+                                Text("拒绝")
                             }
                         }
 
@@ -206,7 +206,7 @@ internal fun SystemBubble(
                                     modifier = Modifier.size(16.dp),
                                 )
                                 Spacer(Modifier.width(4.dp))
-                                Text("Allow session")
+                                Text("本次会话允许")
                             }
                         }
 
@@ -228,7 +228,7 @@ internal fun SystemBubble(
                                     modifier = Modifier.size(16.dp),
                                 )
                                 Spacer(Modifier.width(4.dp))
-                                Text("Always allow")
+                                Text("始终允许")
                             }
                         }
 
@@ -262,7 +262,7 @@ internal fun SystemBubble(
             if (confirmAlways) {
                 AlertDialog(
                     onDismissRequest = { confirmAlways = false },
-                    title = { Text("Always allow this command?") },
+                    title = { Text("始终允许此命令？") },
                     text = {
                         Text(
                             "This persists the pattern permanently so future " +
@@ -276,12 +276,12 @@ internal fun SystemBubble(
                                 onRespondApproval("always", targetRequestId, null)
                             },
                         ) {
-                            Text("Always allow")
+                            Text("始终允许")
                         }
                     },
                     dismissButton = {
                         TextButton(onClick = { confirmAlways = false }) {
-                            Text("Cancel")
+                            Text("取消")
                         }
                     },
                 )

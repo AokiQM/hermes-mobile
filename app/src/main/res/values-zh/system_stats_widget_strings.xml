@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_stats_title">系统状态</string>
+    <string name="widget_stats_selected_host">选定的 Hermes 主机</string>
+    <string name="widget_stats_cpu">CPU</string>
+    <string name="widget_stats_ram">内存</string>
+    <string name="widget_stats_disk">磁盘</string>
+    <string name="widget_stats_cpu_unavailable">CPU 不可用</string>
+    <string name="widget_stats_ram_unavailable">内存不可用</string>
+    <string name="widget_stats_disk_unavailable">磁盘不可用</string>
+    <string name="widget_stats_value_description">%1$s：%2$s</string>
+    <string name="widget_stats_sampled_at">采样于 %1$s</string>
+    <string name="widget_stats_offline_at">离线 · %1$s</string>
+    <string name="widget_stats_offline">无法连接 Hermes</string>
+    <string name="widget_stats_unsupported">主机未上报系统状态</string>
+    <string name="widget_stats_unavailable">系统状态不可用</string>
+    <string name="widget_stats_sign_in">请在 Hermes Mobile 重新登录</string>
+    <string name="widget_stats_refresh">刷新系统状态</string>
+</resources>

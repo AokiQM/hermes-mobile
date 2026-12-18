@@ -183,7 +183,7 @@ internal fun MoaConfigDialog(
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") }
+                    TextButton(onClick = onDismiss, enabled = !busy) { Text("取消") }
                     Button(
                         onClick = { onSave(draft) },
                         enabled = !busy,
@@ -191,7 +191,7 @@ internal fun MoaConfigDialog(
                         if (busy) {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                         } else {
-                            Text("Save")
+                            Text("保存")
                         }
                     }
                 }
@@ -297,7 +297,7 @@ private fun MoaConfigEditor(
                 enabled = presetNames.size > 1,
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
             ) {
-                Text("Delete", style = MaterialTheme.typography.labelSmall)
+                Text("删除", style = MaterialTheme.typography.labelSmall)
             }
         }
 
@@ -350,7 +350,7 @@ private fun MoaConfigEditor(
                 OutlinedButton(
                     onClick = { onPickReference(index) },
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                ) { Text("Change", style = MaterialTheme.typography.labelSmall) }
+                ) { Text("更换", style = MaterialTheme.typography.labelSmall) }
                 if (effectivePreset.reference_models.size > 1) {
                     HermesTooltip(stringResource(R.string.action_remove)) {
                         IconButton(onClick = { onRemoveReference(index) }, modifier = Modifier.size(24.dp)) {
@@ -395,7 +395,7 @@ private fun MoaConfigEditor(
             OutlinedButton(
                 onClick = onPickAggregator,
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-            ) { Text("Change", style = MaterialTheme.typography.labelSmall) }
+            ) { Text("更换", style = MaterialTheme.typography.labelSmall) }
         }
     }
 }
@@ -495,7 +495,7 @@ private fun MoaSlotPicker(
         }
 
         TextButton(onClick = onCancel) {
-            Text("Back")
+            Text("返回")
         }
     }
 }

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_new_chat_title">新建聊天</string>
+    <string name="widget_new_chat_choose">选择档案</string>
+    <string name="widget_new_chat_open">打开 Hermes</string>
+    <string name="widget_new_chat_sign_in">登录</string>
+    <string name="widget_new_chat_retry">重试</string>
+    <string name="widget_new_chat_privacy">你的档案名称不会显示在桌面。</string>
+    <string name="widget_new_chat_rebind">此小部件需要可见的 Hermes 档案，请选一个用于新聊天。</string>
+    <string name="widget_new_chat_wrong_connection">此小部件属于另一连接。请回到 Hermes 切换，或在当前连接选一个档案。</string>
+    <string name="widget_new_chat_sign_in_help">登录该小部件对应的 Hermes 连接，然后再次点击小部件。</string>
+    <string name="widget_new_chat_setup_sign_in">添加此小部件前，请先打开 Hermes 并登录。</string>
+    <string name="widget_new_chat_locked_help">启用应用锁或档案锁时，桌面聊天不可用。仍可在 Hermes 内开始聊天。</string>
+    <string name="widget_new_chat_try_again">无法确认档案或连接网关，请检查连接后重试。</string>
+</resources>

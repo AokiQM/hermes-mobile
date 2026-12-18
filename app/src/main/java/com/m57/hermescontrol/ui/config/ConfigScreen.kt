@@ -247,7 +247,7 @@ private fun ConfigContent(
                                     modifier = Modifier.width(16.dp),
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Save", style = MaterialTheme.typography.labelMedium)
+                                Text("保存", style = MaterialTheme.typography.labelMedium)
                             }
                         }
                     }

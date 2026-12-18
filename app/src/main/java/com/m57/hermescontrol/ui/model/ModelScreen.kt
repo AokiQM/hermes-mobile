@@ -264,12 +264,12 @@ fun ModelScreen(
             text = { Text(state.modelPickerConfirmMessage!!) },
             confirmButton = {
                 Button(onClick = { viewModel.confirmModelPickerExpensive() }) {
-                    Text("Continue")
+                    Text("继续")
                 }
             },
             dismissButton = {
                 TextButton(onClick = { viewModel.dismissModelPickerConfirm() }) {
-                    Text("Cancel")
+                    Text("取消")
                 }
             },
         )
@@ -551,7 +551,7 @@ private fun AuxTasksDialog(
                             onClick = { onSetTask(info.key) },
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                         ) {
-                            Text("Change", style = MaterialTheme.typography.labelSmall)
+                            Text("更换", style = MaterialTheme.typography.labelSmall)
                         }
                     }
                     HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
@@ -573,7 +573,7 @@ private fun AuxTasksDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
+            TextButton(onClick = onDismiss) { Text("关闭") }
         },
     )
 }

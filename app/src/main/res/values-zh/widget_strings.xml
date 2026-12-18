@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_tokens_title">Token</string>
+    <string name="widget_tokens_edit_range_cd">修改 Token 范围</string>
+    <string name="widget_tokens_in_label">输入</string>
+    <string name="widget_tokens_out_label">输出</string>
+    <string name="widget_tokens_empty_value">--</string>
+    <string name="widget_tokens_no_data">暂无 Token 数据</string>
+
+    <string name="widget_activity_title">每日活跃</string>
+    <string name="widget_activity_subtitle">%1$dw · API 调用</string>
+    <string name="widget_activity_active_days">%1$d 天活跃</string>
+    <string name="widget_activity_no_snapshot">暂无活跃快照</string>
+    <string name="widget_activity_less">少</string>
+    <string name="widget_activity_more">多</string>
+    <string name="widget_activity_date_range_cd">%1$s 至 %2$s，网关 API 调用</string>
+    <string name="widget_activity_grid_cd">%1$d 周网关活跃网格，%2$d 天活跃</string>
+    <string name="widget_sessions_title">会话活跃</string>
+    <string name="widget_sessions_heading">会话</string>
+    <string name="widget_sessions_now">现在</string>
+    <string name="widget_sessions_running">运行中</string>
+    <string name="widget_sessions_waiting">等待中</string>
+    <string name="widget_sessions_today">今天（UTC）</string>
+    <string name="widget_sessions_day">%1$s（UTC）</string>
+    <string name="widget_sessions_finished">已完成</string>
+    <string name="widget_sessions_failed">失败</string>
+    <string name="widget_sessions_unknown">–</string>
+    <string name="widget_sessions_unknown_cd">不可用</string>
+    <string name="widget_sessions_choose_profile">选择 Hermes 档案</string>
+    <string name="widget_sessions_edit_profile">更换 Hermes 档案</string>
+    <string name="widget_sessions_profile">档案</string>
+    <string name="widget_sessions_no_snapshot">活跃数据不可用</string>
+    <string name="widget_sessions_no_profiles">没有可见档案</string>
+    <string name="widget_sessions_locked">已被隐私锁隐藏</string>
+    <string name="widget_sessions_profile_privacy">桌面只显示数量。应用更新小部件时会刷新活跃数据。</string>
+</resources>

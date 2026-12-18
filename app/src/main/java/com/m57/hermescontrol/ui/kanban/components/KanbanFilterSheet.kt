@@ -123,7 +123,7 @@ fun KanbanFilterSheet(
                     onSelectWorkflowFilters(value, selectedCurrentStepKey)
                 }
             }
-            Text("Current step", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Text("当前步骤", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             FilterChoiceRow("All steps", selectedCurrentStepKey == null) {
                 onSelectWorkflowFilters(selectedWorkflowTemplateId, null)
             }
