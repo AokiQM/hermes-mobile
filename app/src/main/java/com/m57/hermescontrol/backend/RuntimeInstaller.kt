@@ -6,6 +6,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 
 /** 下载/解压/校验/删除本地运行环境（alpine rootfs + python + hermes）。 */
 object RuntimeInstaller {
@@ -13,7 +14,7 @@ object RuntimeInstaller {
         "https://github.com/AokiQM/hermes-mobile/releases/download/runtime-1/runtime.tar.gz"
 
     /** 发布时可把 sha256 填进来；空串表示跳过校验。 */
-    const val EXPECTED_SHA256 = ""
+    const val EXPECTED_SHA256 = "e68562b2998d1fc09c1fc1e9b485c966a1fd31f84d47bded4526ce6d9d90485d"
 
     /** runtime.tar.gz 的精确字节数，用来判断下载是否完整。 */
     private const val EXPECTED_SIZE = 290950056L
@@ -93,12 +94,19 @@ object RuntimeInstaller {
             }
             val tar = File(context.filesDir, "runtime.tar.gz")
             val backup = backupFile(context)
-            if (backup.exists() && backup.length() == EXPECTED_SIZE) {
+            val backupOk =
+                backup.exists() &&
+                    backup.length() == EXPECTED_SIZE &&
+                    sha256(backup) == EXPECTED_SHA256
+            if (backupOk) {
                 status = "从备份恢复…"
                 LocalBackend.log(context, "install: restore from backup")
                 tar.delete()
                 copyFile(backup, tar)
             } else {
+                if (backup.exists()) {
+                    backup.delete()
+                }
                 // 每次点击下载都从零开始，不沿用上次的半截文件
                 tar.delete()
                 LocalBackend.log(context, "install: download start from zero")
@@ -123,6 +131,15 @@ object RuntimeInstaller {
                     running = false
                     return false
                 }
+                status = "校验文件…"
+                val sum = sha256(tar)
+                if (sum != EXPECTED_SHA256) {
+                    tar.delete()
+                    error = "文件校验失败（SHA-256 不匹配），已删除，请重试下载"
+                    LocalBackend.log(context, "install: sha256=" + sum)
+                    running = false
+                    return false
+                }
                 LocalBackend.log(context, "install: download done, size=" + tar.length())
                 status = "保存备份…"
                 try {
@@ -131,22 +148,20 @@ object RuntimeInstaller {
                     LocalBackend.log(context, "install: backup failed: " + e)
                 }
             }
-            if (EXPECTED_SHA256.isNotEmpty()) {
-                val sum = LocalBackend.runSuString(context, "sha256sum '" + tar.absolutePath + "'")
-                if (!sum.startsWith(EXPECTED_SHA256)) {
-                    error = "sha256 mismatch: " + sum
+            status = "解压中…"
+            val command = "tar -xzf '" + tar.absolutePath + "' -C '" + runtime.absolutePath + "'"
+            val res = LocalBackend.runSuResult(context, command)
+            if (res.code != 0) {
+                LocalBackend.log(context, "install: su tar rc=" + res.code)
+                runtime.deleteRecursively()
+                runtime.mkdirs()
+                val plain = extractPlain(tar, runtime)
+                if (plain.first != 0) {
+                    error = "解压失败（rc=" + plain.first + "）：" + plain.second.takeLast(160)
+                    LocalBackend.log(context, "install: plain tar failed: " + plain.second.take(300))
                     running = false
                     return false
                 }
-            }
-            status = "解压中…"
-            val command = "tar -xzf '" + tar.absolutePath + "' -C '" + runtime.absolutePath + "'"
-            val code = LocalBackend.runSu(context, command)
-            if (code != 0) {
-                tar.delete()
-                error = "解压失败（压缩包可能损坏），请重试安装"
-                running = false
-                return false
             }
             tar.delete()
             if (!LocalBackend.isRuntimeInstalled(context)) {
@@ -165,6 +180,42 @@ object RuntimeInstaller {
             running = false
             return false
         }
+    }
+
+    private fun extractPlain(
+        tar: File,
+        runtime: File,
+    ): Pair<Int, String> =
+        try {
+            val tarBin = if (File("/system/bin/tar").exists()) "/system/bin/tar" else "tar"
+            val process =
+                ProcessBuilder(tarBin, "-xzf", tar.absolutePath, "-C", runtime.absolutePath)
+                    .redirectErrorStream(true)
+                    .start()
+            val out = process.inputStream.bufferedReader().readText()
+            val code = process.waitFor()
+            Pair(code, out.trim())
+        } catch (e: Exception) {
+            Pair(-1, e.toString())
+        }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) {
+                    break
+                }
+                digest.update(buffer, 0, read)
+            }
+        }
+        val sb = StringBuilder()
+        for (b in digest.digest()) {
+            sb.append(String.format("%02x", b))
+        }
+        return sb.toString()
     }
 
     private fun download(

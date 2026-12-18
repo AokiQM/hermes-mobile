@@ -142,10 +142,15 @@ object LocalBackend {
         }
     }
 
-    fun runSu(
+    data class SuResult(
+        val code: Int,
+        val output: String,
+    )
+
+    fun runSuResult(
         context: Context,
         command: String,
-    ): Int {
+    ): SuResult {
         try {
             log(context, "su> " + command)
             val process = ProcessBuilder("su", "-c", command).redirectErrorStream(true).start()
@@ -155,12 +160,17 @@ object LocalBackend {
                 log(context, "su< " + out.trim().take(800))
             }
             log(context, "su rc=" + code)
-            return code
+            return SuResult(code, out.trim())
         } catch (e: Exception) {
             log(context, "su error: " + e)
-            return -1
+            return SuResult(-1, e.toString())
         }
     }
+
+    fun runSu(
+        context: Context,
+        command: String,
+    ): Int = runSuResult(context, command).code
 
     fun runSuString(
         context: Context,
