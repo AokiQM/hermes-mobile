@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.applock.AlertDialog
 import com.m57.hermescontrol.backend.ConfigAssistant
+import com.m57.hermescontrol.backend.LocalBackend
 import com.m57.hermescontrol.backend.Provider
 import com.m57.hermescontrol.backend.ProviderAccount
 import com.m57.hermescontrol.backend.ProviderModel
@@ -138,6 +139,20 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
 
     fun replaceProvider(provider: Provider) {
         save(providers.map { if (it.id == provider.id) provider else it })
+    }
+
+    fun applyAndRestart(tip: String) {
+        scope.launch {
+            onMessage(tip + " · 应用配置中…")
+            withContext(Dispatchers.IO) {
+                ConfigAssistant.applyActive(context)
+                if (LocalBackend.isRuntimeInstalled(context)) {
+                    LocalBackend.stop(context)
+                    LocalBackend.start(context)
+                }
+            }
+            onMessage(tip + " · 已应用并重启后端")
+        }
     }
 
     fun openEditor(provider: Provider?) {
@@ -327,7 +342,7 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
                                     ExpressiveOutlinedButton(
                                         onClick = {
                                             replaceProvider(provider.copy(model = model.name))
-                                            onMessage("当前模型：" + model.name + "（重启后端后生效）")
+                                            applyAndRestart("当前模型：" + model.name)
                                         },
                                     ) { Text("设为当前") }
                                 }
@@ -362,9 +377,8 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
                                 ConfigAssistant.setActive(context, provider.id)
                                 activeId = provider.id
                             }
-                            ConfigAssistant.applyActive(context)
                             val provLabel = provider.name.ifBlank { typeLabel(provider.type) }
-                            onMessage("已设为当前供应商：" + provLabel)
+                            applyAndRestart("当前供应商：" + provLabel)
                         },
                     ) { Text(if (isActiveProv) "重新应用配置" else "设为当前供应商") }
                 }
@@ -586,12 +600,10 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
                         if (activeId == null || activeId == provider.id) {
                             ConfigAssistant.setActive(context, provider.id)
                             activeId = provider.id
-                            ConfigAssistant.applyActive(context)
-                        } else if (providers.any { it.id == activeId }) {
-                            ConfigAssistant.applyActive(context)
                         }
                         dialogOpen = false
-                        onMessage("已保存供应商 " + provider.name.ifBlank { typeLabel(provider.type) })
+                        val savedName = provider.name.ifBlank { typeLabel(provider.type) }
+                        applyAndRestart("已保存供应商 " + savedName)
                     },
                     enabled = editBase.isNotBlank(),
                 ) { Text("保存") }

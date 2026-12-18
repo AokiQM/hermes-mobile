@@ -117,11 +117,30 @@ object ConfigAssistant {
         return base
     }
 
+    /** 规整 API 根地址：去尾缀、必要时补 /v1（中转站多半要 /v1）。 */
+    fun normalizeBase(
+        baseUrl: String,
+        type: String,
+    ): String {
+        var base = apiRoot(baseUrl)
+        if (base.isBlank()) {
+            return base
+        }
+        if (type == "anthropic" || type == "gemini") {
+            return base
+        }
+        val hasVersion = Regex("/v[0-9]+[a-z0-9]*(/|$)").containsMatchIn(base)
+        if (!hasVersion) {
+            base = base + "/v1"
+        }
+        return base
+    }
+
     private fun modelsUrl(
         provider: Provider,
         key: String,
     ): String {
-        val base = apiRoot(provider.baseUrl)
+        val base = normalizeBase(provider.baseUrl, provider.type)
         return when (provider.type) {
             "gemini" -> {
                 if (base.contains("/openai")) base + "/models" else base + "/models?key=" + key
@@ -337,7 +356,7 @@ object ConfigAssistant {
     ): TestResult {
         val started = System.currentTimeMillis()
         try {
-            val base = apiRoot(provider.baseUrl)
+            val base = normalizeBase(provider.baseUrl, provider.type)
             if (base.isEmpty()) {
                 return TestResult(false, "API 地址为空")
             }
@@ -358,7 +377,7 @@ object ConfigAssistant {
 
     fun fetchModels(provider: Provider): ModelsResult {
         try {
-            val base = apiRoot(provider.baseUrl)
+            val base = normalizeBase(provider.baseUrl, provider.type)
             if (base.isEmpty()) {
                 return ModelsResult(emptyList(), "API 地址为空")
             }
@@ -389,7 +408,7 @@ object ConfigAssistant {
         when (type) {
             "openai_responses" -> "openai-api"
             "anthropic" -> "anthropic"
-            "gemini" -> "gemini"
+            "gemini" -> "custom"
             "deepseek" -> "deepseek"
             "openrouter" -> "openrouter"
             "zai" -> "zai"
@@ -398,13 +417,41 @@ object ConfigAssistant {
             else -> "custom"
         }
 
-    /** 把当前生效的供应商/模型写进 hermes 配置（config.yaml + .env）。 */
+    private fun readOrEmpty(file: File): String =
+        try {
+            if (file.exists()) file.readText() else ""
+        } catch (e: Exception) {
+            ""
+        }
+
+    private fun mergeEnv(
+        existing: String,
+        incoming: String,
+    ): String {
+        val lines = existing.split("\n").filter { it.isNotBlank() }.toMutableList()
+        for (line in incoming.split("\n")) {
+            if (line.isBlank() || !line.contains("=")) {
+                continue
+            }
+            val key = line.substringBefore("=")
+            val index = lines.indexOfFirst { it.startsWith(key + "=") }
+            if (index >= 0) {
+                lines[index] = line
+            } else {
+                lines.add(line)
+            }
+        }
+        return lines.joinToString("\n") + "\n"
+    }
+
+    /** 把当前生效的供应商/模型写进 hermes 配置（config.yaml + .env），并同步到 hermes home。 */
     fun applyActive(context: Context) {
         val list = loadProviders(context)
         val id = activeId(context)
         val provider = list.firstOrNull { it.id == id } ?: list.firstOrNull() ?: return
         val activeModel = provider.models.firstOrNull { it.name == provider.model }
         val modelName = provider.model.ifBlank { activeModel?.name ?: provider.models.firstOrNull()?.name ?: "" }
+        val baseUrl = normalizeBase(provider.baseUrl, provider.type)
         val content =
             buildString {
                 append("HERMES_MODEL=").append(modelName).append("\n")
@@ -412,58 +459,69 @@ object ConfigAssistant {
                 when (provider.type) {
                     "anthropic" -> {
                         append("ANTHROPIC_API_KEY=").append(provider.apiKey).append("\n")
-                        append("ANTHROPIC_BASE_URL=").append(provider.baseUrl).append("\n")
+                        append("ANTHROPIC_BASE_URL=").append(baseUrl).append("\n")
                     }
 
                     "deepseek" -> {
                         append("DEEPSEEK_API_KEY=").append(provider.apiKey).append("\n")
-                        append("DEEPSEEK_BASE_URL=").append(provider.baseUrl).append("\n")
+                        append("DEEPSEEK_BASE_URL=").append(baseUrl).append("\n")
                     }
 
                     "openrouter" -> {
                         append("OPENROUTER_API_KEY=").append(provider.apiKey).append("\n")
-                        append("OPENROUTER_BASE_URL=").append(provider.baseUrl).append("\n")
+                        append("OPENROUTER_BASE_URL=").append(baseUrl).append("\n")
                     }
 
                     "zai" -> {
                         append("GLM_API_KEY=").append(provider.apiKey).append("\n")
-                        append("GLM_BASE_URL=").append(provider.baseUrl).append("\n")
+                        append("GLM_BASE_URL=").append(baseUrl).append("\n")
                     }
 
                     "kimi" -> {
                         append("KIMI_API_KEY=").append(provider.apiKey).append("\n")
-                        append("KIMI_BASE_URL=").append(provider.baseUrl).append("\n")
+                        append("KIMI_BASE_URL=").append(baseUrl).append("\n")
                     }
 
                     "alibaba" -> {
                         append("DASHSCOPE_API_KEY=").append(provider.apiKey).append("\n")
-                        append("DASHSCOPE_BASE_URL=").append(provider.baseUrl).append("\n")
+                        append("DASHSCOPE_BASE_URL=").append(baseUrl).append("\n")
                     }
 
                     else -> {
-                        append("OPENAI_BASE_URL=").append(provider.baseUrl).append("\n")
+                        append("OPENAI_BASE_URL=").append(baseUrl).append("\n")
                     }
                 }
             }
-        File(context.filesDir, "hermes.env").writeText(content)
+        val envFile = File(context.filesDir, "hermes.env")
+        envFile.writeText(content)
         val home = LocalBackend.homeDir(context)
-        if (!home.exists()) {
-            home.mkdirs()
-        }
-        File(home, ".env").writeText(content)
+        val mergedEnv = mergeEnv(readOrEmpty(File(home, ".env")), content)
+        val cfgTmp = File(context.filesDir, "hermes-config.yaml")
         val values =
             linkedMapOf(
                 "default" to modelName.trim(),
                 "provider" to hermesProvider(provider.type),
-                "base_url" to apiRoot(provider.baseUrl),
+                "base_url" to baseUrl,
                 "api_key" to provider.apiKey.trim(),
             )
         if (activeModel != null && activeModel.contextK > 0) {
             values["context_length"] = (activeModel.contextK * 1024).toString()
         }
-        val cfg = File(home, "config.yaml")
-        val original = if (cfg.exists()) cfg.readText() else ""
-        cfg.writeText(mergeModelBlock(original, values))
+        cfgTmp.writeText(mergeModelBlock(readOrEmpty(File(home, "config.yaml")), values))
+        // hermes home 目录属主是 root，普通写入会失败：写到 filesDir 再由 su 拷进去
+        val envMergedTmp = File(context.filesDir, "hermes-env.merged")
+        envMergedTmp.writeText(mergedEnv)
+        val homePath = home.absolutePath
+        val cmd =
+            "mkdir -p '" + homePath + "' && cp '" + envMergedTmp.absolutePath + "' '" + homePath +
+                "/.env' && chmod 644 '" + homePath + "/.env' && cp '" + cfgTmp.absolutePath + "' '" +
+                homePath + "/config.yaml' && chmod 644 '" + homePath + "/config.yaml'"
+        val res = LocalBackend.runSuResult(context, cmd)
+        LocalBackend.log(
+            context,
+            "config: model=" + modelName + " provider=" + hermesProvider(provider.type) + " base=" + baseUrl +
+                " sync rc=" + res.code + " " + res.output.take(160),
+        )
     }
 
     private fun mergeModelBlock(
