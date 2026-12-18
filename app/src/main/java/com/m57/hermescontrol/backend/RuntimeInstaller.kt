@@ -219,18 +219,23 @@ object RuntimeInstaller {
         runtime: File,
     ): Boolean {
         status = "解压中…"
-        val command = "tar -xzf '" + tar.absolutePath + "' -C '" + runtime.absolutePath + "'"
-        val res = LocalBackend.runSuResult(context, command)
-        if (res.code != 0) {
-            LocalBackend.log(context, "install: su tar rc=" + res.code + " out=" + res.output.take(200))
+        // 不再用 su 解压（su 会产生 root 属主文件，后续普通解压会 Permission denied）。
+        // 先把旧的 runtime 目录清干净：普通删除，删不掉说明有 root 残留，再用 su rm 一次。
+        runtime.deleteRecursively()
+        if (runtime.exists()) {
+            LocalBackend.log(context, "install: leftover files remain, trying su rm")
+            val rm = LocalBackend.runSuResult(context, "rm -rf '" + runtime.absolutePath + "'")
+            LocalBackend.log(context, "install: su rm rc=" + rm.code + " out=" + rm.output.take(120))
             runtime.deleteRecursively()
+        }
+        if (!runtime.exists()) {
             runtime.mkdirs()
-            val plain = extractPlain(tar, runtime)
-            if (plain.first != 0) {
-                error = "解压失败（rc=" + plain.first + "）：" + plain.second.takeLast(160)
-                LocalBackend.log(context, "install: plain tar failed: " + plain.second.take(300))
-                return false
-            }
+        }
+        val plain = extractPlain(tar, runtime)
+        if (plain.first != 0) {
+            error = "解压失败（rc=" + plain.first + "）：" + plain.second.takeLast(160)
+            LocalBackend.log(context, "install: plain tar failed: " + plain.second.take(300))
+            return false
         }
         if (!LocalBackend.isRuntimeInstalled(context)) {
             error = "解压后没找到 rootfs/bin/sh，可能被中断"

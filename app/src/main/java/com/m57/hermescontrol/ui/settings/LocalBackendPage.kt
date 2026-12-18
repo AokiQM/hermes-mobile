@@ -64,6 +64,7 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
     var checkingVersion by remember { mutableStateOf(false) }
     var updating by remember { mutableStateOf(false) }
     var showVersions by remember { mutableStateOf(false) }
+    var pendingUpdate by remember { mutableStateOf("") }
     var versions by remember { mutableStateOf(listOf<String>()) }
     var loadingVersions by remember { mutableStateOf(false) }
     var logText by remember { mutableStateOf("") }
@@ -119,7 +120,7 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
         }
     }
 
-    fun runUpdate(target: String) {
+    fun startUpdate(target: String) {
         if (updating) {
             return
         }
@@ -132,7 +133,11 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                 message = "先安装运行时，再更新到 " + target + "…"
                 ok =
                     withContext(Dispatchers.IO) {
-                        RuntimeInstaller.install(context)
+                        if (RuntimeInstaller.hasBackup(context)) {
+                            RuntimeInstaller.installFromBackup(context)
+                        } else {
+                            RuntimeInstaller.install(context)
+                        }
                     }
                 installing = false
                 val err = RuntimeInstaller.error
@@ -154,6 +159,17 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
             }
             updating = false
         }
+    }
+
+    fun runUpdate(target: String) {
+        if (updating) {
+            return
+        }
+        if (installedVer.isBlank() && !RuntimeInstaller.hasBackup(context)) {
+            pendingUpdate = target
+            return
+        }
+        startUpdate(target)
     }
 
     LaunchedEffect(state, message) {
@@ -493,6 +509,31 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                 }
             }
         }
+    }
+
+    if (pendingUpdate.isNotBlank()) {
+        AlertDialog(
+            onDismissRequest = { pendingUpdate = "" },
+            title = { Text("需要先安装运行时") },
+            text = {
+                Text(
+                    "更新到 " + pendingUpdate +
+                        " 需要先下载并安装运行时（约 291 MB），装完会自动更新到该版本。",
+                )
+            },
+            confirmButton = {
+                ExpressiveButton(
+                    onClick = {
+                        val target = pendingUpdate
+                        pendingUpdate = ""
+                        startUpdate(target)
+                    },
+                ) { Text("继续") }
+            },
+            dismissButton = {
+                ExpressiveTextButton(onClick = { pendingUpdate = "" }) { Text("取消") }
+            },
+        )
     }
 
     if (showVersions) {

@@ -51,13 +51,17 @@ object HermesUpdater {
                 }
             }
         } catch (e: Exception) {
-            // 网络失败返回空列表，UI 会提示
+            // 拉不到就走内置列表
         }
-        if (list.isNotEmpty()) {
-            list.add(0, "main")
+        if (list.isEmpty()) {
+            return FALLBACK_VERSIONS
         }
+        list.add(0, "main")
         return list
     }
+
+    private val FALLBACK_VERSIONS =
+        listOf("main", "v1.0.6", "v1.0.5", "v1.0.4", "v1.0.3", "v1.0.2", "v1.0.1", "v1.0.0")
 
     fun update(
         context: Context,
@@ -70,6 +74,18 @@ object HermesUpdater {
     }
 
     private fun get(url: String): String {
+        var lastError: Exception? = null
+        for (attempt in 1..2) {
+            try {
+                return getOnce(url)
+            } catch (e: Exception) {
+                lastError = e
+            }
+        }
+        throw lastError ?: IllegalStateException("http failed")
+    }
+
+    private fun getOnce(url: String): String {
         val connection = URL(url).openConnection() as HttpURLConnection
         connection.connectTimeout = 8000
         connection.readTimeout = 10000
