@@ -91,8 +91,19 @@ object LocalBackend {
     fun binDir(context: Context): File = File(context.filesDir, "bin")
 
     fun isRuntimeInstalled(context: Context): Boolean {
-        val runtime = runtimeDir(context)
-        return File(runtime, "rootfs/bin/sh").exists()
+        val rootfs = File(runtimeDir(context), "rootfs")
+        if (!rootfs.isDirectory) {
+            return false
+        }
+        // 注意：alpine 的 bin/sh 是指向 /bin/busybox 的绝对软链，App 未 chroot 时跟随它会
+        // 落到 Android 自己的 /bin/busybox（不存在）而误判未安装；所以只查真实文件。
+        val markers =
+            listOf(
+                "bin/busybox",
+                "opt/hermes/pyproject.toml",
+                "opt/venv/pyvenv.cfg",
+            )
+        return markers.any { File(rootfs, it).exists() }
     }
 
     fun isHttpOk(
