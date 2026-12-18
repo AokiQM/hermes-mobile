@@ -219,18 +219,26 @@ object RuntimeInstaller {
         runtime: File,
     ): Boolean {
         status = "解压中…"
-        // 不再用 su 解压（su 会产生 root 属主文件，后续普通解压会 Permission denied）。
-        // 先把旧的 runtime 目录清干净：普通删除，删不掉说明有 root 残留，再用 su rm 一次。
+        // 不用 su 解压（会留下 root 属主文件）。旧目录清不掉时直接改名挪开：
+        // 父目录（filesDir）归 App 所有，改名不需要旧目录里文件的权限。
         runtime.deleteRecursively()
         if (runtime.exists()) {
-            LocalBackend.log(context, "install: leftover files remain, trying su rm")
-            val rm = LocalBackend.runSuResult(context, "rm -rf '" + runtime.absolutePath + "'")
-            LocalBackend.log(context, "install: su rm rc=" + rm.code + " out=" + rm.output.take(120))
-            runtime.deleteRecursively()
+            val stale = File(context.filesDir, "runtime.stale." + System.currentTimeMillis())
+            val moved = runtime.renameTo(stale)
+            LocalBackend.log(context, "install: stale runtime rename=" + moved)
+            if (moved) {
+                LocalBackend.runSuResult(context, "rm -rf '" + stale.absolutePath + "'")
+            } else {
+                LocalBackend.runSuResult(context, "rm -rf '" + runtime.absolutePath + "'")
+                runtime.deleteRecursively()
+            }
         }
-        if (!runtime.exists()) {
-            runtime.mkdirs()
+        if (runtime.exists()) {
+            error = "旧运行环境目录删不掉（残留文件权限异常），请重启 App 后重试"
+            LocalBackend.log(context, "install: cannot clear runtime dir")
+            return false
         }
+        runtime.mkdirs()
         val plain = extractPlain(tar, runtime)
         if (plain.first != 0) {
             error = "解压失败（rc=" + plain.first + "）：" + plain.second.takeLast(160)

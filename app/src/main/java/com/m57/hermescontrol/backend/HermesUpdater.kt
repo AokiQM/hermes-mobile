@@ -18,6 +18,9 @@ object HermesUpdater {
 
     fun installedVersion(context: Context): String {
         try {
+            if (!LocalBackend.isRuntimeInstalled(context)) {
+                return ""
+            }
             val toml = File(LocalBackend.runtimeDir(context), "rootfs/opt/hermes/pyproject.toml")
             if (!toml.exists()) {
                 return ""
