@@ -197,17 +197,32 @@ object LocalBackend {
         state = State.STARTING
         val script = scriptFile(context, "boot.sh")
         val command = "nohup sh '" + script.absolutePath + "' >/dev/null 2>&1 &"
-        val code = runSu(context, command)
-        var waited = 0
-        while (waited < 30000) {
-            Thread.sleep(1000)
-            waited += 1000
-            if (isHttpOk(BASE_URL + "/api/status", token(context))) {
-                break
+        var lastCode = 0
+        for (attempt in 1..5) {
+            log(context, "start attempt " + attempt + "/5")
+            lastCode = runSu(context, command)
+            if (lastCode != 0) {
+                log(context, "start attempt " + attempt + " su rc=" + lastCode)
+                Thread.sleep(1500)
+                continue
             }
+            var waited = 0
+            while (waited < 25000) {
+                Thread.sleep(1000)
+                waited += 1000
+                if (isHttpOk(BASE_URL + "/api/status", token(context))) {
+                    state = State.RUNNING
+                    log(context, "start ok on attempt " + attempt)
+                    return 0
+                }
+            }
+            log(context, "start attempt " + attempt + " not ready in 25s")
+            runSu(context, "sh '" + scriptFile(context, "stop.sh").absolutePath + "'")
+            Thread.sleep(1000)
         }
         refreshState(context)
-        return code
+        log(context, "start failed after 5 attempts, last su rc=" + lastCode)
+        return if (lastCode != 0) lastCode else -3
     }
 
     fun stop(context: Context): Int {

@@ -72,7 +72,89 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
     var dlTotal by remember { mutableStateOf(0L) }
     var dlSpeed by remember { mutableStateOf(0L) }
     var dlStatus by remember { mutableStateOf("") }
-    var hasBackup by remember { mutableStateOf(RuntimeInstaller.hasBackup(context)) }
+    val runtimeReady = LocalBackend.isRuntimeInstalled(context)
+    val hasBackup = RuntimeInstaller.hasBackup(context)
+    val installError = RuntimeInstaller.error ?: ""
+
+    fun runInstall(fromBackup: Boolean) {
+        if (installing) {
+            return
+        }
+        installing = true
+        progress = 0
+        scope.launch {
+            val ok =
+                withContext(Dispatchers.IO) {
+                    if (fromBackup) {
+                        RuntimeInstaller.installFromBackup(context)
+                    } else {
+                        RuntimeInstaller.install(context)
+                    }
+                }
+            val err = RuntimeInstaller.error
+            installing = false
+            state = LocalBackend.state
+            if (ok) {
+                installedVer = HermesUpdater.installedVersion(context)
+                message = "运行时安装完成，正在启动后端…"
+                busy = true
+                val code = withContext(Dispatchers.IO) { LocalBackend.start(context) }
+                busy = false
+                state = LocalBackend.state
+                message =
+                    when (code) {
+                        0 -> "运行时安装完成，后端已启动"
+                        -2 -> "运行时安装完成（未找到运行时）"
+                        -3 -> "运行时安装完成，但后端试了 5 次都没起来，看日志"
+                        else -> "运行时安装完成，但后端启动失败（rc=" + code + "），看日志"
+                    }
+            } else {
+                message =
+                    when {
+                        err == "已取消下载" -> "已取消，临时文件已清理"
+                        err != null -> "安装失败：" + err
+                        else -> "安装失败"
+                    }
+            }
+        }
+    }
+
+    fun runUpdate(target: String) {
+        if (updating) {
+            return
+        }
+        updating = true
+        scope.launch {
+            var ok = true
+            if (installedVer.isBlank()) {
+                installing = true
+                progress = 0
+                message = "先安装运行时，再更新到 " + target + "…"
+                ok =
+                    withContext(Dispatchers.IO) {
+                        RuntimeInstaller.install(context)
+                    }
+                installing = false
+                val err = RuntimeInstaller.error
+                if (ok) {
+                    installedVer = HermesUpdater.installedVersion(context)
+                    state = LocalBackend.state
+                } else {
+                    message = "安装失败：" + (err ?: "")
+                }
+            }
+            if (ok) {
+                message = "正在更新到 " + target + "…"
+                val out =
+                    withContext(Dispatchers.IO) {
+                        HermesUpdater.update(context, target)
+                    }
+                installedVer = HermesUpdater.installedVersion(context)
+                message = if (out.isBlank()) "已更新到 " + target else out.takeLast(200)
+            }
+            updating = false
+        }
+    }
 
     LaunchedEffect(state, message) {
         logText = withContext(Dispatchers.IO) { LocalBackend.readLog(context) }
@@ -145,7 +227,7 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                         onClick = {
                             scope.launch {
                                 busy = true
-                                message = "正在启动…"
+                                message = "正在启动（最多重试 5 次）…"
                                 withContext(Dispatchers.IO) {
                                     val code = LocalBackend.start(context)
                                     state = LocalBackend.state
@@ -153,6 +235,7 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                                         when (code) {
                                             0 -> "后端已启动"
                                             -2 -> "还没安装运行时，先点下面的「下载并安装运行时」"
+                                            -3 -> "后端启动失败（试了 5 次都没就绪），看日志"
                                             else -> "启动失败（rc=" + code + "），看最下面的日志"
                                         }
                                 }
@@ -201,20 +284,21 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    ExpressiveOutlinedButton(onClick = { RuntimeInstaller.cancel() }) { Text("取消") }
                 } else {
                     Text(
                         text =
                             when {
-                                RuntimeInstaller.error == "已取消下载" -> {
-                                    "已取消并清理临时文件，点「重新下载」从头开始"
+                                runtimeReady -> {
+                                    "运行时已安装"
                                 }
 
-                                RuntimeInstaller.error != null -> {
-                                    "上次未完成：" + RuntimeInstaller.error + "（重新下载将从零开始）"
+                                installError.isNotBlank() -> {
+                                    "上次失败：" + installError
                                 }
 
                                 hasBackup -> {
-                                    "已有本地备份，重装无需再下载"
+                                    "检测到本地备份（291 MB），可直接解压安装"
                                 }
 
                                 else -> {
@@ -224,56 +308,47 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ExpressiveButton(
-                        onClick = {
-                            if (!installing) {
-                                installing = true
-                                progress = 0
-                                scope.launch {
-                                    withContext(Dispatchers.IO) {
-                                        val ok = RuntimeInstaller.install(context)
-                                        val err = RuntimeInstaller.error
-                                        message =
-                                            when {
-                                                ok -> "运行时安装完成"
-                                                err == "已取消下载" -> "已取消，临时文件已清理"
-                                                err != null -> "安装失败：" + err
-                                                else -> "安装失败"
-                                            }
-                                        LocalBackend.refreshState(context)
-                                    }
-                                    hasBackup = RuntimeInstaller.hasBackup(context)
-                                    state = LocalBackend.state
-                                    installing = false
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (!runtimeReady) {
+                            if (hasBackup) {
+                                ExpressiveButton(onClick = { runInstall(true) }) { Text("解压安装") }
+                                ExpressiveTextButton(onClick = { runInstall(false) }) {
+                                    Text("重新下载")
+                                }
+                            } else {
+                                ExpressiveButton(onClick = { runInstall(false) }) {
+                                    Text(
+                                        if (installError.isNotBlank()) {
+                                            "重新下载（从零开始）"
+                                        } else {
+                                            "下载并安装运行时"
+                                        },
+                                    )
                                 }
                             }
-                        },
-                        enabled = !installing,
-                    ) {
+                            if (hasBackup || installError.isNotBlank()) {
+                                ExpressiveTextButton(
+                                    onClick = {
+                                        scope.launch {
+                                            withContext(Dispatchers.IO) {
+                                                RuntimeInstaller.deleteBackup(context)
+                                            }
+                                            message = "已删除备份和临时文件"
+                                        }
+                                    },
+                                ) { Text("删除备份") }
+                            }
+                        } else {
+                            ExpressiveTextButton(onClick = { runInstall(false) }) { Text("重新安装") }
+                        }
+                    }
+                    if (hasBackup) {
                         Text(
-                            if (installing) {
-                                "安装中…"
-                            } else if (RuntimeInstaller.error != null) {
-                                "重新下载（从零开始）"
-                            } else {
-                                "下载并安装运行时"
-                            },
+                            text = "备份：" + RuntimeInstaller.backupFile(context).absolutePath,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    if (installing) {
-                        ExpressiveOutlinedButton(
-                            onClick = { RuntimeInstaller.cancel() },
-                        ) { Text("取消") }
-                    }
-                }
-                if (hasBackup) {
-                    Text(
-                        text = "备份：" + RuntimeInstaller.backupFile(context).absolutePath,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
             }
 
@@ -317,7 +392,7 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                                             }
 
                                             installedVer.isBlank() -> {
-                                                "最新发布：" + latest.tag
+                                                "最新发布：" + latest.tag + "（当前未安装）"
                                             }
 
                                             latest.tag == "v" + installedVer -> {
@@ -334,27 +409,12 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                         enabled = !checkingVersion,
                     ) { Text(if (checkingVersion) "检查中…" else "检查更新") }
                     ExpressiveTextButton(
-                        onClick = {
-                            if (!updating) {
-                                updating = true
-                                val target = latestTag.ifBlank { "main" }
-                                message = "正在更新到 " + target + "…"
-                                scope.launch {
-                                    val out =
-                                        withContext(Dispatchers.IO) {
-                                            HermesUpdater.update(context, target)
-                                        }
-                                    installedVer = HermesUpdater.installedVersion(context)
-                                    updating = false
-                                    message = if (out.isBlank()) "更新命令已执行" else out.takeLast(200)
-                                }
-                            }
-                        },
-                        enabled = !updating && installedVer.isNotBlank(),
+                        onClick = { runUpdate(latestTag.ifBlank { "main" }) },
+                        enabled = !updating,
                     ) { Text(if (updating) "更新中…" else "更新到最新版") }
                     ExpressiveTextButton(
                         onClick = {
-                            if (installedVer.isNotBlank() && !updating) {
+                            if (!updating) {
                                 showVersions = true
                                 if (versions.isEmpty()) {
                                     loadingVersions = true
@@ -369,7 +429,7 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                                 }
                             }
                         },
-                        enabled = !updating && installedVer.isNotBlank(),
+                        enabled = !updating,
                     ) { Text("选择版本") }
                 }
             }
@@ -456,24 +516,7 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                                         .padding(vertical = 8.dp)
                                         .clickable {
                                             showVersions = false
-                                            if (!updating) {
-                                                updating = true
-                                                message = "正在更新到 " + item + "…"
-                                                scope.launch {
-                                                    val out =
-                                                        withContext(Dispatchers.IO) {
-                                                            HermesUpdater.update(context, item)
-                                                        }
-                                                    installedVer = HermesUpdater.installedVersion(context)
-                                                    updating = false
-                                                    message =
-                                                        if (out.isBlank()) {
-                                                            "更新命令已执行"
-                                                        } else {
-                                                            out.takeLast(200)
-                                                        }
-                                                }
-                                            }
+                                            runUpdate(item)
                                         },
                             )
                         }

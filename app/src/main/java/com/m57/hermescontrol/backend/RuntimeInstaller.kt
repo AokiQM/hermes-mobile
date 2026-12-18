@@ -13,7 +13,7 @@ object RuntimeInstaller {
     const val RUNTIME_URL =
         "https://github.com/AokiQM/hermes-mobile/releases/download/runtime-1/runtime.tar.gz"
 
-    /** 发布时可把 sha256 填进来；空串表示跳过校验。 */
+    /** 发布包（runtime-1）的 SHA-256，下载后据此校验是否损坏。 */
     const val EXPECTED_SHA256 = "e68562b2998d1fc09c1fc1e9b485c966a1fd31f84d47bded4526ce6d9d90485d"
 
     /** runtime.tar.gz 的精确字节数，用来判断下载是否完整。 */
@@ -78,15 +78,23 @@ object RuntimeInstaller {
         cancelRequested = true
     }
 
-    fun install(context: Context): Boolean {
-        running = true
-        cancelRequested = false
+    /** 删除备份、临时文件和失败状态（用户手动点「删除备份」时调用）。 */
+    fun deleteBackup(context: Context) {
+        val backup = backupFile(context)
+        backup.delete()
+        backup.parentFile?.let { File(it, backup.name + ".tmp").delete() }
+        File(context.filesDir, "runtime.tar.gz").delete()
         error = null
         progress = 0
         downloadedBytes = 0
+        totalBytes = 0
         speedBytesPerSec = 0
-        attempt = 0
-        totalBytes = EXPECTED_SIZE
+        status = ""
+    }
+
+    /** 从零下载 → 校验 → 存备份 → 解压。 */
+    fun install(context: Context): Boolean {
+        begin()
         val runtime = LocalBackend.runtimeDir(context)
         try {
             if (!runtime.exists()) {
@@ -94,81 +102,48 @@ object RuntimeInstaller {
             }
             val tar = File(context.filesDir, "runtime.tar.gz")
             val backup = backupFile(context)
-            val backupOk =
-                backup.exists() &&
-                    backup.length() == EXPECTED_SIZE &&
-                    sha256(backup) == EXPECTED_SHA256
-            if (backupOk) {
-                status = "从备份恢复…"
-                LocalBackend.log(context, "install: restore from backup")
-                tar.delete()
-                copyFile(backup, tar)
-            } else {
-                if (backup.exists()) {
-                    backup.delete()
-                }
-                // 每次点击下载都从零开始，不沿用上次的半截文件
-                tar.delete()
-                LocalBackend.log(context, "install: download start from zero")
-                download(context, tar)
-                if (cancelRequested) {
-                    tar.delete()
-                    progress = 0
-                    downloadedBytes = 0
-                    totalBytes = 0
-                    speedBytesPerSec = 0
-                    status = ""
-                    error = "已取消下载"
-                    LocalBackend.log(context, "install: cancelled, partial file removed")
-                    running = false
-                    return false
-                }
-                if (tar.length() != EXPECTED_SIZE) {
-                    val got = tar.length()
-                    tar.delete()
-                    error = "下载不完整（" + got + "/" + EXPECTED_SIZE + "），请重试"
-                    LocalBackend.log(context, "install: " + error)
-                    running = false
-                    return false
-                }
-                status = "校验文件…"
-                val sum = sha256(tar)
-                if (sum != EXPECTED_SHA256) {
-                    tar.delete()
-                    error = "文件校验失败（SHA-256 不匹配），已删除，请重试下载"
-                    LocalBackend.log(context, "install: sha256=" + sum)
-                    running = false
-                    return false
-                }
-                LocalBackend.log(context, "install: download done, size=" + tar.length())
-                status = "保存备份…"
-                try {
-                    saveBackup(tar, backup)
-                } catch (e: Exception) {
-                    LocalBackend.log(context, "install: backup failed: " + e)
-                }
-            }
-            status = "解压中…"
-            val command = "tar -xzf '" + tar.absolutePath + "' -C '" + runtime.absolutePath + "'"
-            val res = LocalBackend.runSuResult(context, command)
-            if (res.code != 0) {
-                LocalBackend.log(context, "install: su tar rc=" + res.code)
-                runtime.deleteRecursively()
-                runtime.mkdirs()
-                val plain = extractPlain(tar, runtime)
-                if (plain.first != 0) {
-                    error = "解压失败（rc=" + plain.first + "）：" + plain.second.takeLast(160)
-                    LocalBackend.log(context, "install: plain tar failed: " + plain.second.take(300))
-                    running = false
-                    return false
-                }
-            }
             tar.delete()
-            if (!LocalBackend.isRuntimeInstalled(context)) {
-                error = "runtime extract incomplete"
+            LocalBackend.log(context, "install: download start from zero")
+            download(context, tar)
+            if (cancelRequested) {
+                tar.delete()
+                progress = 0
+                downloadedBytes = 0
+                totalBytes = 0
+                speedBytesPerSec = 0
+                status = ""
+                error = "已取消下载"
+                LocalBackend.log(context, "install: cancelled, partial file removed")
                 running = false
                 return false
             }
+            if (tar.length() != EXPECTED_SIZE) {
+                error = "下载不完整（" + tar.length() + "/" + EXPECTED_SIZE + "），可删除后重新下载"
+                LocalBackend.log(context, "install: " + error)
+                running = false
+                return false
+            }
+            status = "校验文件…"
+            val sum = sha256(tar)
+            if (sum != EXPECTED_SHA256) {
+                error = "文件校验失败（SHA-256 不匹配），可删除后重新下载"
+                LocalBackend.log(context, "install: sha256=" + sum)
+                running = false
+                return false
+            }
+            LocalBackend.log(context, "install: download done, size=" + tar.length())
+            status = "保存备份…"
+            try {
+                saveBackup(tar, backup)
+            } catch (e: Exception) {
+                LocalBackend.log(context, "install: backup failed: " + e)
+            }
+            val ok = extract(context, tar, runtime)
+            if (!ok) {
+                running = false
+                return false
+            }
+            tar.delete()
             progress = 100
             status = ""
             LocalBackend.log(context, "install: done")
@@ -180,6 +155,88 @@ object RuntimeInstaller {
             running = false
             return false
         }
+    }
+
+    /** 校验本地备份 → 解压（不联网）。 */
+    fun installFromBackup(context: Context): Boolean {
+        begin()
+        val runtime = LocalBackend.runtimeDir(context)
+        try {
+            if (!runtime.exists()) {
+                runtime.mkdirs()
+            }
+            val tar = File(context.filesDir, "runtime.tar.gz")
+            val backup = backupFile(context)
+            if (!backup.exists() || backup.length() != EXPECTED_SIZE) {
+                error = "没有可用的备份文件"
+                running = false
+                return false
+            }
+            status = "校验备份…"
+            val sum = sha256(backup)
+            if (sum != EXPECTED_SHA256) {
+                error = "备份文件已损坏（SHA-256 不匹配），可删除后重新下载"
+                LocalBackend.log(context, "restore: backup sha mismatch " + sum)
+                running = false
+                return false
+            }
+            status = "从备份解压…"
+            tar.delete()
+            copyFile(backup, tar)
+            val ok = extract(context, tar, runtime)
+            if (!ok) {
+                running = false
+                return false
+            }
+            tar.delete()
+            progress = 100
+            status = ""
+            LocalBackend.log(context, "restore: done")
+            running = false
+            return true
+        } catch (e: Exception) {
+            LocalBackend.log(context, "restore failed: " + e)
+            error = e.toString()
+            running = false
+            return false
+        }
+    }
+
+    private fun begin() {
+        running = true
+        cancelRequested = false
+        error = null
+        progress = 0
+        downloadedBytes = 0
+        speedBytesPerSec = 0
+        attempt = 0
+        totalBytes = EXPECTED_SIZE
+    }
+
+    private fun extract(
+        context: Context,
+        tar: File,
+        runtime: File,
+    ): Boolean {
+        status = "解压中…"
+        val command = "tar -xzf '" + tar.absolutePath + "' -C '" + runtime.absolutePath + "'"
+        val res = LocalBackend.runSuResult(context, command)
+        if (res.code != 0) {
+            LocalBackend.log(context, "install: su tar rc=" + res.code + " out=" + res.output.take(200))
+            runtime.deleteRecursively()
+            runtime.mkdirs()
+            val plain = extractPlain(tar, runtime)
+            if (plain.first != 0) {
+                error = "解压失败（rc=" + plain.first + "）：" + plain.second.takeLast(160)
+                LocalBackend.log(context, "install: plain tar failed: " + plain.second.take(300))
+                return false
+            }
+        }
+        if (!LocalBackend.isRuntimeInstalled(context)) {
+            error = "解压后没找到 rootfs/bin/sh，可能被中断"
+            return false
+        }
+        return true
     }
 
     private fun extractPlain(
