@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,11 +38,13 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.m57.hermescontrol.applock.AlertDialog
 import com.m57.hermescontrol.backend.HermesUpdater
 import com.m57.hermescontrol.backend.LocalBackend
 import com.m57.hermescontrol.backend.RuntimeInstaller
+import com.m57.hermescontrol.backend.SystemPrompt
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.theme.LocalHermesStatusColors
 import com.m57.hermescontrol.ui.common.ExpressiveButton
@@ -76,6 +79,10 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
     var versions by remember { mutableStateOf(listOf<String>()) }
     var loadingVersions by remember { mutableStateOf(false) }
     var logText by remember { mutableStateOf("") }
+    var soulText by remember { mutableStateOf("") }
+    var soulEditing by remember { mutableStateOf("") }
+    var soulDialog by remember { mutableStateOf(false) }
+    var soulStatus by remember { mutableStateOf("") }
     var progress by remember { mutableStateOf(0) }
     var dlDownloaded by remember { mutableStateOf(0L) }
     var dlTotal by remember { mutableStateOf(0L) }
@@ -198,6 +205,7 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
     }
 
     LaunchedEffect(Unit) {
+        soulText = withContext(Dispatchers.IO) { SystemPrompt.read(context) }
         installedVer = withContext(Dispatchers.IO) { HermesUpdater.installedVersion(context) }
         withContext(Dispatchers.IO) { LocalBackend.refreshState(context) }
         state = LocalBackend.state
@@ -600,6 +608,45 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                 )
             }
 
+            SectionCard {
+                Text("全局系统提示词（SOUL.md）", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = "/root/.hermes/SOUL.md · 注入所有新会话开头；改完要新开会话才生效",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = soulText.ifBlank { "（空）" },
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    maxLines = 8,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    ExpressiveTextButton(
+                        onClick = {
+                            soulEditing = soulText
+                            soulStatus = ""
+                            soulDialog = true
+                        },
+                    ) { Text("编辑 SOUL.md") }
+                    ExpressiveTextButton(
+                        onClick = {
+                            scope.launch {
+                                soulText = withContext(Dispatchers.IO) { SystemPrompt.read(context) }
+                            }
+                        },
+                    ) { Text("刷新") }
+                }
+                if (soulStatus.isNotBlank()) {
+                    Text(
+                        text = soulStatus,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
             ProvidersCard(onMessage = { message = it })
 
             SectionCard {
@@ -663,6 +710,51 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                 }
             }
         }
+    }
+
+    if (soulDialog) {
+        AlertDialog(
+            onDismissRequest = { soulDialog = false },
+            title = { Text("编辑全局系统提示词（SOUL.md）") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = soulEditing,
+                        onValueChange = { soulEditing = it },
+                        label = { Text("SOUL.md 内容") },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 360.dp),
+                    )
+                    Text(
+                        text = "保存后新开一个会话才生效",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                ExpressiveButton(
+                    onClick = {
+                        scope.launch {
+                            val ok =
+                                withContext(Dispatchers.IO) {
+                                    SystemPrompt.write(context, soulEditing)
+                                }
+                            if (ok) {
+                                soulText = soulEditing
+                                soulDialog = false
+                                soulStatus = "已保存 SOUL.md（新开会话生效）"
+                                message = "系统提示词已保存，新开会话生效"
+                            } else {
+                                soulStatus = "保存失败，看日志"
+                            }
+                        }
+                    },
+                ) { Text("保存") }
+            },
+            dismissButton = {
+                ExpressiveTextButton(onClick = { soulDialog = false }) { Text("取消") }
+            },
+        )
     }
 
     if (showVersions) {
