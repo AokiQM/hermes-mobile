@@ -1,6 +1,7 @@
 #!/system/bin/sh
 RFS="$1"
 INDEX="$2"
+MARK="$3"
 [ -d "$RFS" ] || { echo "STAGE:5:错误：rootfs 不存在"; exit 2; }
 echo "STAGE:52:步骤4/5 准备 chroot（resolv.conf / 挂载 dev,proc,sys）"
 printf 'nameserver 223.5.5.5\nnameserver 1.1.1.1\n' > "$RFS/etc/resolv.conf" 2>/dev/null
@@ -63,13 +64,30 @@ pkg_stop() {
     HB=""
   fi
 }
+verify_and_mark() {
+  OUT=$(run_in /opt/venv/bin/python -c 'import hermes_cli, ruamel.yaml, openai, fastapi; print("VERIFY_OK")' 2>&1)
+  case "$OUT" in
+    *VERIFY_OK*)
+      if [ -n "$MARK" ]; then
+        echo main > "$MARK" 2>/dev/null
+        chmod 0666 "$MARK" 2>/dev/null
+      fi
+      echo "DEPS_VERIFY_OK"
+      return 0
+      ;;
+  esac
+  echo "DEPS_VERIFY_FAIL"
+  return 1
+}
 echo "STAGE:55:步骤4/5 方法1/3：uv sync（按 uv.lock 装依赖）"
 pkg_beat 55 88 "方法1 uv sync"
 if run_in /bin/sh -c 'cd /opt/hermes && uv sync --frozen --no-dev 2>&1'; then
   pkg_stop
   echo "DEPS_METHOD=uv-sync"
-  echo "STAGE:90:依赖安装完成（方法1 uv sync）"
-  exit 0
+  if verify_and_mark; then
+    echo "STAGE:90:依赖安装完成（方法1 uv sync）"
+    exit 0
+  fi
 fi
 pkg_stop
 echo "STAGE:65:步骤4/5 方法2/3：uv export 导出 requirements"
@@ -83,8 +101,10 @@ if run_in /bin/sh -c 'cd /tmp && uv venv /opt/venv --python /usr/local/bin/pytho
   pkg_stop
   fix_editable
   echo "DEPS_METHOD=uv-pip-nodeps"
-  echo "STAGE:90:依赖安装完成（方法2 uv+pip）"
-  exit 0
+  if verify_and_mark; then
+    echo "STAGE:90:依赖安装完成（方法2 uv+pip）"
+    exit 0
+  fi
 fi
 pkg_stop
 echo "STAGE:82:步骤4/5 方法3/3：系统 pip install --no-deps"
@@ -93,8 +113,10 @@ if run_in /bin/sh -c 'cd /tmp && rm -rf /opt/venv && /usr/local/bin/python3 -m v
   pkg_stop
   fix_editable
   echo "DEPS_METHOD=pip-nodeps"
-  echo "STAGE:90:依赖安装完成（方法3 pip）"
-  exit 0
+  if verify_and_mark; then
+    echo "STAGE:90:依赖安装完成（方法3 pip）"
+    exit 0
+  fi
 fi
 pkg_stop
 echo "ALL_DEPS_METHODS_FAILED"

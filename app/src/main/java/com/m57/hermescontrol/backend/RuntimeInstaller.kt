@@ -393,12 +393,10 @@ object RuntimeInstaller {
             if (preferred in 1..PYPI_SOURCES.size) {
                 listOf(preferred - 1) + PYPI_SOURCES.indices.filter { it != preferred - 1 }
             } else {
-                status = "步骤4/5 测速选源（PyPI）…"
-                val ms = probeAll(PYPI_SOURCES.map { it.second })
-                LocalBackend.log(context, "pypi probe ms: " + ms.joinToString())
-                PYPI_SOURCES.indices.sortedBy { index ->
-                    if (ms[index] < 0) Long.MAX_VALUE else ms[index]
-                }
+                // 国内镜像优先（官方直连在国内很慢），失败由循环依次兜底
+                status = "步骤4/5 自动选源（清华→阿里→官方）…"
+                LocalBackend.log(context, "pypi auto order: 清华>阿里>官方")
+                listOf(1, 2, 0)
             }
         val depsLog = File(context.filesDir, "deps.log")
         val startMs = System.currentTimeMillis()
@@ -437,12 +435,14 @@ object RuntimeInstaller {
                 val out = StringBuilder()
                 var lines = 0
                 val writer = BufferedWriter(FileWriter(depsLog, false))
+                val mark = File(context.filesDir, "hermes.ok").absolutePath
                 val res =
                     try {
                         writer.write("== deps via " + name + " " + url + " ==\n")
                         LocalBackend.runSuStream(
                             context,
-                            "sh '" + script.absolutePath + "' '" + rootfs.absolutePath + "' '" + url + "'",
+                            "sh '" + script.absolutePath + "' '" + rootfs.absolutePath + "' '" + url + "' '" +
+                                mark + "'",
                         ) { line ->
                             lines++
                             if (out.length < 200000) {

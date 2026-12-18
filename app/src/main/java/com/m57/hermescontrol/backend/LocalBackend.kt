@@ -115,8 +115,25 @@ object LocalBackend {
         if (!rootfs.isDirectory) {
             return false
         }
-        // 需要基础层真实已装（标记+文件）且 Hermes 标记在才算可用
-        return isBaseInstalled(context) && hermesMarker(context).exists()
+        if (!isBaseInstalled(context)) {
+            return false
+        }
+        if (hermesMarker(context).exists()) {
+            return true
+        }
+        // 自愈：依赖已在后台装完、但写标记前 App 被更新/杀进程（标记缺失）
+        val toml = File(rootfs, "opt/hermes/pyproject.toml")
+        val launcher = File(rootfs, "opt/venv/bin/hermes")
+        if (!toml.exists() || !launcher.exists() || launcher.length() <= 0) {
+            return false
+        }
+        return try {
+            hermesMarker(context).writeText("main")
+            log(context, "runtime: marker self-healed (hermes installed, marker missing)")
+            true
+        } catch (e: Exception) {
+            false
+        }
     }
 
     fun httpStatus(
