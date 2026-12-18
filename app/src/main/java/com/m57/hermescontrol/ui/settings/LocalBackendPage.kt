@@ -1,5 +1,6 @@
 package com.m57.hermescontrol.ui.settings
 
+import android.content.ClipData
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -31,6 +32,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -39,6 +42,7 @@ import com.m57.hermescontrol.applock.AlertDialog
 import com.m57.hermescontrol.backend.HermesUpdater
 import com.m57.hermescontrol.backend.LocalBackend
 import com.m57.hermescontrol.backend.RuntimeInstaller
+import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.theme.LocalHermesStatusColors
 import com.m57.hermescontrol.ui.common.ExpressiveButton
 import com.m57.hermescontrol.ui.common.ExpressiveLinearProgressIndicator
@@ -55,6 +59,9 @@ import kotlinx.coroutines.withContext
 internal fun LocalBackendPage(onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val clipboard = LocalClipboard.current
+    val localUrl = LocalBackend.BASE_URL
+    val localToken = remember { LocalBackend.token(context) }
     var state by remember { mutableStateOf(LocalBackend.state) }
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -232,10 +239,45 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                     StatusBadge(text = stateLabel(state), color = stateColor(state))
                 }
                 Text(
-                    text = "地址 " + LocalBackend.BASE_URL,
+                    text = "网站地址（Server URL）：" + localUrl,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Text(
+                    text = "Session Token：" + localToken,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    ExpressiveTextButton(
+                        onClick = {
+                            scope.launch {
+                                clipboard.setClipEntry(
+                                    ClipEntry(ClipData.newPlainText(null, localUrl)),
+                                )
+                                message = "已复制网站地址：" + localUrl
+                            }
+                        },
+                    ) { Text("复制地址") }
+                    ExpressiveTextButton(
+                        onClick = {
+                            scope.launch {
+                                clipboard.setClipEntry(
+                                    ClipEntry(ClipData.newPlainText(null, localToken)),
+                                )
+                                message = "已复制 Session Token"
+                            }
+                        },
+                    ) { Text("复制 Token") }
+                    ExpressiveTextButton(
+                        onClick = {
+                            AuthManager.setBaseUrl(localUrl)
+                            AuthManager.setToken(localToken)
+                            message = "已写入本地连接（Server URL + Token），回首页即可进入聊天"
+                        },
+                    ) { Text("设为当前连接") }
+                }
                 if (rootStatus == "denied") {
                     Text(
                         text = "未获得 Root 权限：后端要 root 才能启动。请允许本 App 的超级用户申请",
