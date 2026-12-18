@@ -163,6 +163,9 @@ object RuntimeInstaller {
     fun installBase(context: Context): Boolean {
         begin()
         val runtime = LocalBackend.runtimeDir(context)
+        // 重装期间先撤销旧标记：失败/中断不会留下“基础环境已安装”的假状态
+        LocalBackend.baseMarker(context).delete()
+        LocalBackend.hermesMarker(context).delete()
         try {
             if (!runtime.exists()) {
                 runtime.mkdirs()
@@ -249,7 +252,7 @@ object RuntimeInstaller {
         val rootfs = File(runtime, "rootfs")
         val ver = if (version.isBlank()) "main" else version.trim()
         try {
-            if (!LocalBackend.baseMarker(context).exists() || !rootfs.isDirectory) {
+            if (!LocalBackend.isBaseInstalled(context)) {
                 error = "还没安装基础环境，请先安装运行环境"
                 running = false
                 return false

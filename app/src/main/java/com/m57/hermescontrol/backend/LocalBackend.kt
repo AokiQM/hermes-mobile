@@ -94,7 +94,14 @@ object LocalBackend {
 
     fun hermesMarker(context: Context): File = File(context.filesDir, "hermes.ok")
 
-    fun isBaseInstalled(context: Context): Boolean = baseMarker(context).exists()
+    fun isBaseInstalled(context: Context): Boolean {
+        val rootfs = File(runtimeDir(context), "rootfs")
+        if (!rootfs.isDirectory) {
+            return false
+        }
+        // 标记 + 真实文件都要在；只认标记会被失败的重装留下“假已安装”状态
+        return baseMarker(context).exists() && File(rootfs, "usr/local/bin/uv").exists()
+    }
 
     fun isHermesInstalled(context: Context): Boolean = hermesMarker(context).exists()
 
