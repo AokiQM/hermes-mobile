@@ -12,6 +12,7 @@ mount -t proc proc "$RFS/proc" 2>/dev/null
 mount -t sysfs sys "$RFS/sys" 2>/dev/null
 export V
 chroot "$RFS" /bin/sh -c '
+export PATH=/opt/venv/bin:/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
 cd /opt/hermes || exit 1
 git config --global --add safe.directory /opt/hermes 2>/dev/null || true
 fetch_try() {

@@ -254,9 +254,7 @@ object RuntimeInstaller {
                 "/system/bin/tar -xzf '" + tar.absolutePath + "' -C '" + runtime.absolutePath + "'",
             )
         if (su.code == 0) {
-            if (!LocalBackend.isRuntimeInstalled(context)) {
-                LocalBackend.log(context, "install: su tar rc=0 but runtime markers missing")
-            }
+            markInstalled(context)
             return true
         }
         LocalBackend.log(context, "install: su tar rc=" + su.code + " out=" + su.output.take(200))
@@ -273,11 +271,16 @@ object RuntimeInstaller {
             LocalBackend.log(context, "install: plain tar failed: " + plain.second.take(300))
             return false
         }
-        if (!LocalBackend.isRuntimeInstalled(context)) {
-            error = "解压后没找到 rootfs/bin/sh，可能被中断"
+        if (!File(runtime, "bin/busybox").exists()) {
+            error = "解压后没找到 rootfs/bin/busybox，可能被中断"
             return false
         }
+        markInstalled(context)
         return true
+    }
+
+    private fun markInstalled(context: Context) {
+        LocalBackend.runtimeMarker(context).writeText("ok")
     }
 
     private fun extractPlain(
@@ -450,5 +453,6 @@ object RuntimeInstaller {
 
     fun delete(context: Context) {
         LocalBackend.runtimeDir(context).deleteRecursively()
+        LocalBackend.runtimeMarker(context).delete()
     }
 }

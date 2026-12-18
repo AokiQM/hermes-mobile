@@ -90,23 +90,16 @@ object LocalBackend {
 
     fun binDir(context: Context): File = File(context.filesDir, "bin")
 
+    fun runtimeMarker(context: Context): File = File(context.filesDir, "runtime.ok")
+
     fun isRuntimeInstalled(context: Context): Boolean {
         val rootfs = File(runtimeDir(context), "rootfs")
         if (!rootfs.isDirectory) {
             return false
         }
-        // 注意：alpine 的 bin/sh 是指向 /bin/busybox 的绝对软链，App 未 chroot 时跟随它会
-        // 落到 Android 自己的 /bin/busybox（不存在）而误判未安装；所以只查真实文件。
-        val markers =
-            listOf(
-                "bin/busybox",
-                "opt/hermes/pyproject.toml",
-                "opt/venv/pyvenv.cfg",
-            )
-        if (markers.any { File(rootfs, it).exists() }) {
-            return true
-        }
-        return File(rootfs, "bin").isDirectory && File(rootfs, "opt").isDirectory
+        // 只有一次完整解压（su tar rc=0 或全量普通解压）成功后才写 runtime.ok，
+        // 半残的旧目录没有标记，会被判为未安装。
+        return runtimeMarker(context).exists()
     }
 
     fun httpStatus(
