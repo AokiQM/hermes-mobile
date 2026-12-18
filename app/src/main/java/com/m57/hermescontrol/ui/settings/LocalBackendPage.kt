@@ -58,6 +58,7 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
     var message by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var installing by remember { mutableStateOf(false) }
+    var rootStatus by remember { mutableStateOf("") }
     var installedVer by remember { mutableStateOf("") }
     var latestTag by remember { mutableStateOf("") }
     var versionStatus by remember { mutableStateOf("") }
@@ -98,13 +99,22 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                 installedVer = HermesUpdater.installedVersion(context)
                 message = "运行时安装完成，正在启动后端…"
                 busy = true
-                val code = withContext(Dispatchers.IO) { LocalBackend.start(context) }
+                val who = withContext(Dispatchers.IO) { LocalBackend.runSuString(context, "id") }
+                val rootOk = who.contains("uid=0")
+                rootStatus = if (rootOk) "granted" else "denied"
+                val code =
+                    if (rootOk) {
+                        withContext(Dispatchers.IO) { LocalBackend.start(context) }
+                    } else {
+                        -4
+                    }
                 busy = false
                 state = LocalBackend.state
                 message =
                     when (code) {
                         0 -> "运行时安装完成，后端已启动"
                         -2 -> "运行时安装完成（未找到运行时）"
+                        -4 -> "运行时安装完成，但还没获得 Root 权限，未启动；授权后点启动"
                         -3 -> "运行时安装完成，但后端试了 5 次都没起来，看日志"
                         else -> "运行时安装完成，但后端启动失败（rc=" + code + "），看日志"
                     }
@@ -146,6 +156,8 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
 
     LaunchedEffect(Unit) {
         installedVer = withContext(Dispatchers.IO) { HermesUpdater.installedVersion(context) }
+        val who = withContext(Dispatchers.IO) { LocalBackend.runSuString(context, "id") }
+        rootStatus = if (who.contains("uid=0")) "granted" else "denied"
     }
 
     LaunchedEffect(installing) {
@@ -186,6 +198,19 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (rootStatus == "denied") {
+                    Text(
+                        text = "未获得 Root 权限：后端要 root 才能启动。请允许本 App 的超级用户申请",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = LocalHermesStatusColors.current.error,
+                    )
+                } else if (rootStatus == "granted") {
+                    Text(
+                        text = "Root：已授权",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = LocalHermesStatusColors.current.success,
+                    )
+                }
                 if (message.isNotBlank()) {
                     Text(
                         text = message,
@@ -211,6 +236,21 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                         onClick = {
                             scope.launch {
                                 busy = true
+                                if (rootStatus != "granted") {
+                                    val who =
+                                        withContext(Dispatchers.IO) {
+                                            LocalBackend.runSuString(context, "id")
+                                        }
+                                    if (who.contains("uid=0")) {
+                                        rootStatus = "granted"
+                                    } else {
+                                        rootStatus = "denied"
+                                        message =
+                                            "未获得 Root 权限：请在 KernelSU 弹窗里允许本 App 的超级用户申请"
+                                        busy = false
+                                        return@launch
+                                    }
+                                }
                                 message = "正在启动（最多重试 5 次）…"
                                 withContext(Dispatchers.IO) {
                                     val code = LocalBackend.start(context)
@@ -437,8 +477,10 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                                 busy = true
                                 withContext(Dispatchers.IO) {
                                     val who = LocalBackend.runSuString(context, "id")
+                                    val rootOk = who.contains("uid=0")
+                                    rootStatus = if (rootOk) "granted" else "denied"
                                     message =
-                                        if (who.contains("uid=0")) {
+                                        if (rootOk) {
                                             "Root 已授权"
                                         } else {
                                             "Root 不可用：" + who.take(120)
