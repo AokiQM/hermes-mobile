@@ -93,22 +93,32 @@ object RuntimeInstaller {
             }
             val tar = File(context.filesDir, "runtime.tar.gz")
             val backup = backupFile(context)
-            if (tar.length() != EXPECTED_SIZE && backup.exists() && backup.length() == EXPECTED_SIZE) {
+            if (backup.exists() && backup.length() == EXPECTED_SIZE) {
                 status = "从备份恢复…"
                 LocalBackend.log(context, "install: restore from backup")
                 tar.delete()
                 copyFile(backup, tar)
-            }
-            if (tar.length() != EXPECTED_SIZE) {
-                LocalBackend.log(context, "install: download start, existing=" + tar.length())
+            } else {
+                // 每次点击下载都从零开始，不沿用上次的半截文件
+                tar.delete()
+                LocalBackend.log(context, "install: download start from zero")
                 download(context, tar)
                 if (cancelRequested) {
+                    tar.delete()
+                    progress = 0
+                    downloadedBytes = 0
+                    totalBytes = 0
+                    speedBytesPerSec = 0
+                    status = ""
                     error = "已取消下载"
+                    LocalBackend.log(context, "install: cancelled, partial file removed")
                     running = false
                     return false
                 }
                 if (tar.length() != EXPECTED_SIZE) {
-                    error = "下载不完整（" + tar.length() + "/" + EXPECTED_SIZE + "），请重试"
+                    val got = tar.length()
+                    tar.delete()
+                    error = "下载不完整（" + got + "/" + EXPECTED_SIZE + "），请重试"
                     LocalBackend.log(context, "install: " + error)
                     running = false
                     return false

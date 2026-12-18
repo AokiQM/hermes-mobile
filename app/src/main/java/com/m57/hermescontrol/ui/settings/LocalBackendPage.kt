@@ -205,8 +205,12 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                     Text(
                         text =
                             when {
+                                RuntimeInstaller.error == "已取消下载" -> {
+                                    "已取消并清理临时文件，点「重新下载」从头开始"
+                                }
+
                                 RuntimeInstaller.error != null -> {
-                                    "上次未完成：" + RuntimeInstaller.error
+                                    "上次未完成：" + RuntimeInstaller.error + "（重新下载将从零开始）"
                                 }
 
                                 hasBackup -> {
@@ -234,8 +238,9 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                                         message =
                                             when {
                                                 ok -> "运行时安装完成"
-                                                err == null -> "安装失败"
-                                                else -> "安装失败：" + err
+                                                err == "已取消下载" -> "已取消，临时文件已清理"
+                                                err != null -> "安装失败：" + err
+                                                else -> "安装失败"
                                             }
                                         LocalBackend.refreshState(context)
                                     }
@@ -251,7 +256,7 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                             if (installing) {
                                 "安装中…"
                             } else if (RuntimeInstaller.error != null) {
-                                "重试下载"
+                                "重新下载（从零开始）"
                             } else {
                                 "下载并安装运行时"
                             },
