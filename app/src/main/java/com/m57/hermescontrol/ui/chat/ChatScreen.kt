@@ -1204,9 +1204,9 @@ fun ChatScreen(
                 )
             }
 
-            // Workspace: pickable until the first message, then a read-only badge (#1527).
-            LaunchedEffect(state.isConnected, state.hasConversation) {
-                if (state.isConnected && !state.hasConversation) viewModel.loadStartableProjects()
+            // 项目列表要一直加载：已有消息的会话也要用它解析当前会话的项目，并支持长按移动
+            LaunchedEffect(state.isConnected) {
+                if (state.isConnected) viewModel.loadStartableProjects()
             }
             LaunchedEffect(
                 state.isConnected,

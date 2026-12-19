@@ -7054,6 +7054,8 @@ class ChatViewModel(
     private fun restoreStagedProject(projects: List<ProjectInfo>) {
         if (stagedProjectRestored) return
         stagedProjectRestored = true
+        // 只在草稿（新对话）里恢复；已有消息的会话用 session.info 里的项目
+        if (_uiState.value.hasConversation) return
         if (_uiState.value.stagedProject != null) return
         val id = stagedProjectPrefs.getString("project_id", null) ?: return
         val project = projects.firstOrNull { it.id == id } ?: return
