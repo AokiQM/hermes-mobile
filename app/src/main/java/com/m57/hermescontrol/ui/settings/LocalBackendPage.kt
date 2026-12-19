@@ -613,7 +613,7 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
             SectionCard {
                 Text("默认工作目录", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    text = "终端/文件工具默认在这里打开；其它路径也能访问（root 权限全开）。重启后端生效",
+                    text = "终端/文件工具默认在这里打开；其它路径也能访问（root）。重启后端生效",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
