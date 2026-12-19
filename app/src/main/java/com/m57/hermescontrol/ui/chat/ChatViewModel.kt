@@ -1,6 +1,7 @@
 package com.m57.hermescontrol.ui.chat
 
 import android.app.Application
+import android.content.Context
 import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
@@ -4299,7 +4300,7 @@ class ChatViewModel(
         if (text.isBlank() && _uiState.value.pendingAttachments.isEmpty()) return false
 
         val trimmed = text.trim()
-        if (trimmed.startsWith("/", ignoreCase = true)) {
+        if (isSlashCommandLike(trimmed)) {
             // Issue #589: a bare "/model" (no argument) opens the picker instead
             // of requiring the user to hand-type the provider/model.
             if (modelSwitchDelegate.isModelPickerCommand(trimmed)) {
@@ -6951,6 +6952,7 @@ class ChatViewModel(
             val projects = projectsSource.fetchProjects()?.startable() ?: return@launch
             if (scopeGeneration == currentGen && AuthManager.currentDataScope() == currentScope) {
                 _uiState.update { it.copy(startableProjects = projects) }
+                restoreStagedProject(projects)
             }
         }
     }
@@ -6966,6 +6968,7 @@ class ChatViewModel(
                 val projects = projectsSource.fetchProjects()?.startable() ?: return@launch
                 if (scopeGeneration == currentGen && AuthManager.currentDataScope() == currentScope) {
                     _uiState.update { it.copy(startableProjects = projects) }
+                    restoreStagedProject(projects)
                 }
             }
     }
@@ -7024,6 +7027,39 @@ class ChatViewModel(
         }
     }
 
+    /** "/sdcard/..."、"/storage/emulated/0/..." 这类以斜杠开头的路径是普通消息，不是斜杠命令。 */
+    private fun isSlashCommandLike(text: String): Boolean {
+        if (!text.startsWith("/")) return false
+        val head = text.substringBefore(' ').substringBefore('\n')
+        return head.indexOf('/', 1) < 0
+    }
+
+    private val stagedProjectPrefs
+        get() = getApplication<Application>().getSharedPreferences("chat_staged_project", Context.MODE_PRIVATE)
+
+    @Volatile
+    private var stagedProjectRestored = false
+
+    private fun rememberStagedProjectId(projectId: String?) {
+        val editor = stagedProjectPrefs.edit()
+        if (projectId == null) {
+            editor.remove("project_id")
+        } else {
+            editor.putString("project_id", projectId)
+        }
+        editor.apply()
+    }
+
+    /** 重开 App 后恢复上次选的工作区项目（仅草稿态且当前未选时）。 */
+    private fun restoreStagedProject(projects: List<ProjectInfo>) {
+        if (stagedProjectRestored) return
+        stagedProjectRestored = true
+        if (_uiState.value.stagedProject != null) return
+        val id = stagedProjectPrefs.getString("project_id", null) ?: return
+        val project = projects.firstOrNull { it.id == id } ?: return
+        _uiState.update { it.copy(stagedProject = project) }
+    }
+
     /**
      * Picks (or clears) the project of a chat that has not been prompted yet. The cwd is bound when the
      * gateway session is minted, so the unprompted session is re-minted; once a message exists it is locked.
@@ -7031,10 +7067,12 @@ class ChatViewModel(
     fun selectStagedProject(project: ProjectInfo?) {
         val state = _uiState.value
         if (state.hasConversation || sessionHasServerPresence) return
+        val selectable = project?.takeIf { p -> p.launchCwd != null }
+        rememberStagedProjectId(selectable?.id)
         if (state.stagedProject?.id == project?.id) return
         if (draftSession) {
             // A draft has no session yet. Only remember the project. Its cwd is sent in session.create.
-            _uiState.update { it.copy(stagedProject = project?.takeIf { p -> p.launchCwd != null }) }
+            _uiState.update { it.copy(stagedProject = selectable) }
             return
         }
         createNewSession(setLoading = false, project = project)
