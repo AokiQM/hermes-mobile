@@ -496,10 +496,10 @@ object ConfigAssistant {
         val home = LocalBackend.homeDir(context)
         val rootfsHome = File(LocalBackend.runtimeDir(context), "rootfs/root/.hermes")
         val srcEnv =
-            if (File(rootfsHome, ".env").exists()) {
-                File(rootfsHome, ".env")
-            } else {
+            if (File(home, ".env").exists()) {
                 File(home, ".env")
+            } else {
+                File(rootfsHome, ".env")
             }
         val mergedEnv = mergeEnv(readOrEmpty(srcEnv), content)
         envFile.writeText(mergedEnv)
@@ -515,10 +515,10 @@ object ConfigAssistant {
             values["context_length"] = (activeModel.contextK * 1024).toString()
         }
         val srcCfg =
-            if (File(rootfsHome, "config.yaml").exists()) {
-                File(rootfsHome, "config.yaml")
-            } else {
+            if (File(home, "config.yaml").exists()) {
                 File(home, "config.yaml")
+            } else {
+                File(rootfsHome, "config.yaml")
             }
         cfgTmp.writeText(mergeModelBlock(readOrEmpty(srcCfg), values))
         // hermes home 属主是 root，普通写入会失败：写到 filesDir 再由 su 拷进去

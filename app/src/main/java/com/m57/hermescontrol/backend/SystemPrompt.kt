@@ -10,7 +10,7 @@ object SystemPrompt {
     fun homeSoul(context: Context): File = File(LocalBackend.homeDir(context), "SOUL.md")
 
     fun read(context: Context): String {
-        val candidates = listOf(rootfsSoul(context), homeSoul(context))
+        val candidates = listOf(homeSoul(context), rootfsSoul(context))
         for (file in candidates) {
             if (!file.exists()) {
                 continue

@@ -172,7 +172,10 @@ object RuntimeInstaller {
         LocalBackend.hermesMarker(context).delete()
         try {
             if (!runtime.exists()) {
-                runtime.mkdirs()
+                LocalBackend.runSuResult(
+                    context,
+                    "mkdir -p '" + runtime.absolutePath + "' && chmod 755 '" + runtime.absolutePath + "'",
+                )
             }
             val tar = File(context.filesDir, "base.tar.gz")
             val backup = baseBackup(context)
@@ -695,22 +698,15 @@ object RuntimeInstaller {
         tar: File,
         runtime: File,
     ): String? {
-        runtime.deleteRecursively()
-        if (runtime.exists()) {
-            val stale = File(context.filesDir, "runtime.stale." + System.currentTimeMillis())
-            val moved = runtime.renameTo(stale)
-            LocalBackend.log(context, "extract: stale runtime rename=" + moved)
-            if (moved) {
-                LocalBackend.runSuResult(context, "rm -rf '" + stale.absolutePath + "'")
-            } else {
-                LocalBackend.runSuResult(context, "rm -rf '" + runtime.absolutePath + "'")
-                runtime.deleteRecursively()
-            }
-        }
+        // 运行时在 /data 下（root 属主），App 进程删不掉，必须用 su
+        LocalBackend.runSuResult(context, "rm -rf '" + runtime.absolutePath + "'")
         if (runtime.exists()) {
             return "旧运行环境目录删不掉，请重启 App 后重试"
         }
-        runtime.mkdirs()
+        LocalBackend.runSuResult(
+            context,
+            "mkdir -p '" + runtime.absolutePath + "' && chmod 755 '" + runtime.absolutePath + "'",
+        )
         val res =
             LocalBackend.runSuResult(
                 context,
@@ -782,7 +778,8 @@ object RuntimeInstaller {
     }
 
     fun deleteRuntime(context: Context) {
-        LocalBackend.runtimeDir(context).deleteRecursively()
+        val runtime = LocalBackend.runtimeDir(context)
+        LocalBackend.runSuResult(context, "rm -rf '" + runtime.absolutePath + "'")
         LocalBackend.baseMarker(context).delete()
         LocalBackend.hermesMarker(context).delete()
     }

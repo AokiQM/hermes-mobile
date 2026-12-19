@@ -89,9 +89,43 @@ object LocalBackend {
         File(context.filesDir, "boot.log").writeText("")
     }
 
-    fun runtimeDir(context: Context): File = File(context.filesDir, "runtime_v2")
+    /** 运行时根：/data/hermes-runtime（root，卸载 App 保留，能 root.bind 挂载）。 */
+    fun runtimeDir(context: Context): File = File("/data/hermes-runtime")
 
-    fun homeDir(context: Context): File = File(context.filesDir, "hermes_home")
+    /** Hermes 数据目录（配置/会话/记忆/技能）：/data/hermes-data/hermes-home。 */
+    fun homeDir(context: Context): File = File("/data/hermes-data/hermes-home")
+
+    private const val KEY_WORK_DIR = "work_dir"
+    const val DEFAULT_WORK_DIR = "/sdcard/工作区"
+
+    /** 默认工作目录（可自定义，终端默认 cwd）。 */
+    fun workDir(context: Context): String {
+        val prefs = context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+        val saved = prefs.getString(KEY_WORK_DIR, null)
+        val dir = if (saved.isNullOrBlank()) DEFAULT_WORK_DIR else saved.trim()
+        writeWorkDirFile(context, dir)
+        return dir
+    }
+
+    fun setWorkDir(
+        context: Context,
+        path: String,
+    ) {
+        val dir = path.trim().ifBlank { DEFAULT_WORK_DIR }
+        val prefs = context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+        prefs.edit().putString(KEY_WORK_DIR, dir).apply()
+        writeWorkDirFile(context, dir)
+    }
+
+    private fun writeWorkDirFile(
+        context: Context,
+        dir: String,
+    ) {
+        try {
+            File(context.filesDir, "work_dir").writeText(dir)
+        } catch (e: Exception) {
+        }
+    }
 
     fun binDir(context: Context): File = File(context.filesDir, "bin")
 
@@ -104,8 +138,18 @@ object LocalBackend {
         if (!rootfs.isDirectory) {
             return false
         }
-        // 标记 + 真实文件都要在；只认标记会被失败的重装留下“假已安装”状态
-        return baseMarker(context).exists() && File(rootfs, "usr/local/bin/uv").exists()
+        if (!File(rootfs, "usr/local/bin/uv").exists()) {
+            return false
+        }
+        // 重装 App 后标记丢失但真实环境还在（运行时在 /data 下，卸载不删） -> 自愈
+        if (!baseMarker(context).exists()) {
+            try {
+                baseMarker(context).writeText("ok")
+                log(context, "base: marker self-healed (runtime present, marker missing)")
+            } catch (e: Exception) {
+            }
+        }
+        return true
     }
 
     fun isHermesInstalled(context: Context): Boolean = hermesMarker(context).exists()
@@ -175,6 +219,7 @@ object LocalBackend {
             bin.mkdirs()
         }
         File(context.filesDir, "token").writeText(token(context))
+        writeWorkDirFile(context, workDir(context))
         for (name in listOf("boot.sh", "stop.sh", "update.sh", "deps_install.sh")) {
             val source = context.assets.open("backend/" + name)
             val text =

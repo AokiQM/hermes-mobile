@@ -83,6 +83,7 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
     var soulEditing by remember { mutableStateOf("") }
     var soulDialog by remember { mutableStateOf(false) }
     var soulStatus by remember { mutableStateOf("") }
+    var workDirText by remember { mutableStateOf(LocalBackend.DEFAULT_WORK_DIR) }
     var progress by remember { mutableStateOf(0) }
     var dlDownloaded by remember { mutableStateOf(0L) }
     var dlTotal by remember { mutableStateOf(0L) }
@@ -206,6 +207,7 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
 
     LaunchedEffect(Unit) {
         soulText = withContext(Dispatchers.IO) { SystemPrompt.read(context) }
+        workDirText = LocalBackend.workDir(context)
         installedVer = withContext(Dispatchers.IO) { HermesUpdater.installedVersion(context) }
         withContext(Dispatchers.IO) { LocalBackend.refreshState(context) }
         state = LocalBackend.state
@@ -606,6 +608,38 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                         message = "PyPI 源：" + RuntimeInstaller.pypiSourceNames[index]
                     },
                 )
+            }
+
+            SectionCard {
+                Text("默认工作目录", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = "终端/文件工具默认在这里打开；其它路径也能访问（root 权限全开）。重启后端生效",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = workDirText,
+                    onValueChange = { workDirText = it },
+                    label = { Text("工作目录路径") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    ExpressiveTextButton(
+                        onClick = {
+                            LocalBackend.setWorkDir(context, workDirText)
+                            workDirText = LocalBackend.workDir(context)
+                            message = "默认工作目录已设为 " + workDirText + "（重启后端生效）"
+                        },
+                    ) { Text("保存") }
+                    ExpressiveTextButton(
+                        onClick = {
+                            LocalBackend.setWorkDir(context, LocalBackend.DEFAULT_WORK_DIR)
+                            workDirText = LocalBackend.workDir(context)
+                            message = "已恢复默认工作目录"
+                        },
+                    ) { Text("恢复默认") }
+                }
             }
 
             SectionCard {
