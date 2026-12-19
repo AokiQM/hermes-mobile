@@ -13,11 +13,19 @@ mnt() {
   mount --bind "$src" "$dst" 2>/dev/null
 }
 mnt /storage "$RFS/storage"
-# /sdcard 直接绑真实 /data/media/0：FUSE 视图 noexec，放 /sdcard 的 venv/可执行文件才跑得起来
-if ! grep -q "^/data/media/0 $RFS/sdcard " /proc/mounts; then
-  umount "$RFS/sdcard" 2>/dev/null
-  mount --bind /data/media/0 "$RFS/sdcard" 2>/dev/null
-fi
+# /sdcard 与 /storage/emulated/0 都直接绑真实 /data/media/0：FUSE 视图 noexec 且子挂载点不跟进来，
+# 项目里存的 cwd 是 /storage/emulated/0/...，不绑就会 4001 cwd 不存在
+bind_storage() {
+  src=/data/media/0
+  dst="$1"
+  if ! grep -q "^$src $dst " /proc/mounts; then
+    umount "$dst" 2>/dev/null
+    mount --bind "$src" "$dst" 2>/dev/null
+  fi
+}
+bind_storage "$RFS/sdcard"
+mkdir -p "$RFS/storage/emulated/0" 2>/dev/null
+bind_storage "$RFS/storage/emulated/0"
 for p in system vendor product odm apex data mnt; do
   if [ -d "/$p" ]; then
     mkdir -p "$RFS/$p" 2>/dev/null
