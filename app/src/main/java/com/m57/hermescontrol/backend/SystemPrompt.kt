@@ -12,20 +12,15 @@ object SystemPrompt {
     fun read(context: Context): String {
         val candidates = listOf(homeSoul(context), rootfsSoul(context))
         for (file in candidates) {
-            if (!file.exists()) {
-                continue
+            val path = file.absolutePath
+            val viaSu =
+                LocalBackend.runSuString(
+                    context,
+                    "if [ -f '" + path + "' ]; then cat '" + path + "'; fi",
+                )
+            if (viaSu.isNotEmpty()) {
+                return viaSu
             }
-            val direct =
-                try {
-                    file.readText()
-                } catch (e: Exception) {
-                    null
-                }
-            if (direct != null) {
-                return direct
-            }
-            val viaSu = LocalBackend.runSuString(context, "cat '" + file.absolutePath + "'")
-            return if (viaSu.contains("No such file")) "" else viaSu
         }
         return ""
     }

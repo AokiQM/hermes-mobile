@@ -417,12 +417,19 @@ object ConfigAssistant {
             else -> "custom"
         }
 
-    private fun readOrEmpty(file: File): String =
-        try {
-            if (file.exists()) file.readText() else ""
-        } catch (e: Exception) {
-            ""
+    /** App 进程无存储权限，读 /sdcard 下的配置只能走 su。 */
+    private fun suReadFirst(
+        context: Context,
+        vararg paths: String,
+    ): String {
+        for (path in paths) {
+            val text = LocalBackend.runSuString(context, "if [ -f '" + path + "' ]; then cat '" + path + "'; fi")
+            if (text.isNotEmpty()) {
+                return text
+            }
         }
+        return ""
+    }
 
     private fun mergeEnv(
         existing: String,
@@ -495,13 +502,11 @@ object ConfigAssistant {
         val envFile = File(context.filesDir, "hermes.env")
         val home = LocalBackend.homeDir(context)
         val rootfsHome = File(LocalBackend.runtimeDir(context), "rootfs/root/.hermes")
-        val srcEnv =
-            if (File(home, ".env").exists()) {
-                File(home, ".env")
-            } else {
-                File(rootfsHome, ".env")
-            }
-        val mergedEnv = mergeEnv(readOrEmpty(srcEnv), content)
+        val mergedEnv =
+            mergeEnv(
+                suReadFirst(context, home.absolutePath + "/.env", rootfsHome.absolutePath + "/.env"),
+                content,
+            )
         envFile.writeText(mergedEnv)
         val cfgTmp = File(context.filesDir, "hermes-config.yaml")
         val values =
@@ -514,13 +519,13 @@ object ConfigAssistant {
         if (activeModel != null && activeModel.contextK > 0) {
             values["context_length"] = (activeModel.contextK * 1024).toString()
         }
-        val srcCfg =
-            if (File(home, "config.yaml").exists()) {
-                File(home, "config.yaml")
-            } else {
-                File(rootfsHome, "config.yaml")
-            }
-        cfgTmp.writeText(mergeModelBlock(readOrEmpty(srcCfg), values))
+        val cfgText =
+            suReadFirst(
+                context,
+                home.absolutePath + "/config.yaml",
+                rootfsHome.absolutePath + "/config.yaml",
+            )
+        cfgTmp.writeText(mergeModelBlock(cfgText, values))
         // hermes home 属主是 root，普通写入会失败：写到 filesDir 再由 su 拷进去
         // 同时写 hermes_home 和 rootfs/root/.hermes（bind 挂载失败时实际生效的是后者）
         val envMergedTmp = File(context.filesDir, "hermes-env.merged")

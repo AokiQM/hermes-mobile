@@ -1,9 +1,9 @@
 #!/system/bin/sh
 D=$(cd "$(dirname "$0")/.." && pwd)
 exec > "$D/boot.log" 2>&1
-R=/data/hermes-runtime
+R=/data/media/0/工作区/Hermes/runtime
 RFS="$R/rootfs"
-H=/data/hermes-data/hermes-home
+H=/data/media/0/工作区/Hermes/home
 [ -f "$RFS/bin/busybox" ] || { echo "runtime missing ($RFS)"; exit 2; }
 mkdir -p "$H" "$RFS/root/.hermes" "$RFS/storage" "$RFS/sdcard" 2>/dev/null
 mnt() {
@@ -13,7 +13,11 @@ mnt() {
   mount --bind "$src" "$dst" 2>/dev/null
 }
 mnt /storage "$RFS/storage"
-mnt /storage/emulated/0 "$RFS/sdcard"
+# /sdcard 直接绑真实 /data/media/0：FUSE 视图 noexec，放 /sdcard 的 venv/可执行文件才跑得起来
+if ! grep -q "^/data/media/0 $RFS/sdcard " /proc/mounts; then
+  umount "$RFS/sdcard" 2>/dev/null
+  mount --bind /data/media/0 "$RFS/sdcard" 2>/dev/null
+fi
 for p in system vendor product odm apex data mnt; do
   if [ -d "/$p" ]; then
     mkdir -p "$RFS/$p" 2>/dev/null

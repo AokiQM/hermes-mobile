@@ -21,12 +21,13 @@ object HermesUpdater {
             if (!LocalBackend.isRuntimeInstalled(context)) {
                 return ""
             }
-            val toml = File(LocalBackend.runtimeDir(context), "rootfs/opt/hermes/pyproject.toml")
-            if (!toml.exists()) {
+            val toml = File(LocalBackend.runtimeDir(context), "rootfs/opt/hermes/pyproject.toml").absolutePath
+            val text = LocalBackend.runSuString(context, "cat '" + toml + "' 2>/dev/null")
+            if (text.isEmpty()) {
                 return ""
             }
             val regex = Regex("(?m)^version\\s*=\\s*\"([^\"]+)\"")
-            return regex.find(toml.readText())?.groupValues?.get(1) ?: ""
+            return regex.find(text)?.groupValues?.get(1) ?: ""
         } catch (e: Exception) {
             return ""
         }

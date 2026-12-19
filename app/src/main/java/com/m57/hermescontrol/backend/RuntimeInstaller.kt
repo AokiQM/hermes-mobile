@@ -171,12 +171,10 @@ object RuntimeInstaller {
         LocalBackend.baseMarker(context).delete()
         LocalBackend.hermesMarker(context).delete()
         try {
-            if (!runtime.exists()) {
-                LocalBackend.runSuResult(
-                    context,
-                    "mkdir -p '" + runtime.absolutePath + "' && chmod 755 '" + runtime.absolutePath + "'",
-                )
-            }
+            LocalBackend.runSuResult(
+                context,
+                "mkdir -p '" + runtime.absolutePath + "' && chmod 755 '" + runtime.absolutePath + "'",
+            )
             val tar = File(context.filesDir, "base.tar.gz")
             val backup = baseBackup(context)
             val backupOk =
@@ -233,7 +231,7 @@ object RuntimeInstaller {
                 running = false
                 return false
             }
-            if (!File(runtime, "rootfs/usr/local/bin/uv").exists()) {
+            if (!LocalBackend.existsAsRoot(context, File(runtime, "rootfs/usr/local/bin/uv").absolutePath)) {
                 error = "基础层解压不完整（缺少 /usr/local/bin/uv）"
                 running = false
                 return false
@@ -241,6 +239,7 @@ object RuntimeInstaller {
             // 新的基础层要重新装 Hermes
             LocalBackend.hermesMarker(context).delete()
             LocalBackend.baseMarker(context).writeText("ok")
+            LocalBackend.invalidateProbe()
             tar.delete()
             progress = 100
             status = ""
@@ -324,7 +323,7 @@ object RuntimeInstaller {
                 running = false
                 return false
             }
-            if (!File(rootfs, "opt/hermes/pyproject.toml").exists()) {
+            if (!LocalBackend.existsAsRoot(context, File(rootfs, "opt/hermes/pyproject.toml").absolutePath)) {
                 error = "解压后没找到 /opt/hermes/pyproject.toml"
                 running = false
                 return false
@@ -355,13 +354,14 @@ object RuntimeInstaller {
                 running = false
                 return false
             }
-            if (!File(rootfs, "opt/venv/bin/hermes").exists()) {
+            if (!LocalBackend.existsAsRoot(context, File(rootfs, "opt/venv/bin/hermes").absolutePath)) {
                 error = "hermes 启动器缺失（/opt/venv/bin/hermes）"
                 LocalBackend.log(context, "hermes: launcher missing")
                 running = false
                 return false
             }
             LocalBackend.hermesMarker(context).writeText(ver)
+            LocalBackend.invalidateProbe()
             tar.delete()
             progress = 100
             status = ""
@@ -700,7 +700,7 @@ object RuntimeInstaller {
     ): String? {
         // 运行时在 /data 下（root 属主），App 进程删不掉，必须用 su
         LocalBackend.runSuResult(context, "rm -rf '" + runtime.absolutePath + "'")
-        if (runtime.exists()) {
+        if (LocalBackend.existsAsRoot(context, runtime.absolutePath)) {
             return "旧运行环境目录删不掉，请重启 App 后重试"
         }
         LocalBackend.runSuResult(
@@ -782,5 +782,6 @@ object RuntimeInstaller {
         LocalBackend.runSuResult(context, "rm -rf '" + runtime.absolutePath + "'")
         LocalBackend.baseMarker(context).delete()
         LocalBackend.hermesMarker(context).delete()
+        LocalBackend.invalidateProbe()
     }
 }

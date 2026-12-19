@@ -89,11 +89,14 @@ object LocalBackend {
         File(context.filesDir, "boot.log").writeText("")
     }
 
-    /** 运行时根：/data/hermes-runtime（root，卸载 App 保留，能 root.bind 挂载）。 */
-    fun runtimeDir(context: Context): File = File("/data/hermes-runtime")
+    /**
+     * 运行时根：放在工作区下，路径走真实存储 /data/media/0（/sdcard 是 FUSE noexec，跑不了 venv）。
+     * 容器内通过 bind 把 /sdcard 指向 /data/media/0，两边看到的是同一份文件。
+     */
+    fun runtimeDir(context: Context): File = File("/data/media/0/工作区/Hermes/runtime")
 
-    /** Hermes 数据目录（配置/会话/记忆/技能）：/data/hermes-data/hermes-home。 */
-    fun homeDir(context: Context): File = File("/data/hermes-data/hermes-home")
+    /** Hermes 数据目录（配置/会话/记忆/技能）：同样放在工作区下。 */
+    fun homeDir(context: Context): File = File("/data/media/0/工作区/Hermes/home")
 
     private const val KEY_WORK_DIR = "work_dir"
     const val DEFAULT_WORK_DIR = "/sdcard/工作区"
@@ -133,51 +136,72 @@ object LocalBackend {
 
     fun hermesMarker(context: Context): File = File(context.filesDir, "hermes.ok")
 
-    fun isBaseInstalled(context: Context): Boolean {
-        val rootfs = File(runtimeDir(context), "rootfs")
-        if (!rootfs.isDirectory) {
-            return false
+    /** 通过 root 检查路径是否存在（App 进程无存储权限，/sdcard 下文件只能用 su 看）。 */
+    fun existsAsRoot(
+        context: Context,
+        path: String,
+    ): Boolean = runSuResult(context, "[ -e '" + path + "' ]").code == 0
+
+    @Volatile
+    private var probeAt = 0L
+
+    @Volatile
+    private var probeBase = false
+
+    @Volatile
+    private var probeRuntime = false
+
+    fun invalidateProbe() {
+        probeAt = 0L
+    }
+
+    private fun probeState(context: Context) {
+        val now = System.currentTimeMillis()
+        if (probeAt > 0L && now - probeAt < 1500L) {
+            return
         }
-        if (!File(rootfs, "usr/local/bin/uv").exists()) {
-            return false
-        }
-        // 重装 App 后标记丢失但真实环境还在（运行时在 /data 下，卸载不删） -> 自愈
-        if (!baseMarker(context).exists()) {
+        val rfs = File(runtimeDir(context), "rootfs").absolutePath
+        val base = runSuResult(context, "[ -d '" + rfs + "' ] && [ -e '" + rfs + "/usr/local/bin/uv' ]").code == 0
+        val markerExists = hermesMarker(context).exists()
+        val installed =
+            base &&
+                (
+                    markerExists ||
+                        runSuResult(
+                            context,
+                            "[ -e '" + rfs + "/opt/hermes/pyproject.toml' ] && " +
+                                "[ -s '" + rfs + "/opt/venv/bin/hermes' ]",
+                        ).code == 0
+                )
+        probeBase = base
+        probeRuntime = installed
+        probeAt = now
+        if (base && !baseMarker(context).exists()) {
             try {
                 baseMarker(context).writeText("ok")
                 log(context, "base: marker self-healed (runtime present, marker missing)")
             } catch (e: Exception) {
             }
         }
-        return true
+        if (installed && !markerExists) {
+            try {
+                hermesMarker(context).writeText("main")
+                log(context, "runtime: marker self-healed (hermes installed, marker missing)")
+            } catch (e: Exception) {
+            }
+        }
+    }
+
+    fun isBaseInstalled(context: Context): Boolean {
+        probeState(context)
+        return probeBase
     }
 
     fun isHermesInstalled(context: Context): Boolean = hermesMarker(context).exists()
 
     fun isRuntimeInstalled(context: Context): Boolean {
-        val rootfs = File(runtimeDir(context), "rootfs")
-        if (!rootfs.isDirectory) {
-            return false
-        }
-        if (!isBaseInstalled(context)) {
-            return false
-        }
-        if (hermesMarker(context).exists()) {
-            return true
-        }
-        // 自愈：依赖已在后台装完、但写标记前 App 被更新/杀进程（标记缺失）
-        val toml = File(rootfs, "opt/hermes/pyproject.toml")
-        val launcher = File(rootfs, "opt/venv/bin/hermes")
-        if (!toml.exists() || !launcher.exists() || launcher.length() <= 0) {
-            return false
-        }
-        return try {
-            hermesMarker(context).writeText("main")
-            log(context, "runtime: marker self-healed (hermes installed, marker missing)")
-            true
-        } catch (e: Exception) {
-            false
-        }
+        probeState(context)
+        return probeRuntime
     }
 
     fun httpStatus(
