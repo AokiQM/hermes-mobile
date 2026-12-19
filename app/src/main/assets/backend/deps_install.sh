@@ -37,6 +37,11 @@ EOF
     chmod +x /opt/venv/bin/hermes
   '
 }
+# 搜索默认走 ripgrep（rg）：装进容器后 Hermes 的 search_files 会自动优先用 rg
+if ! run_in /bin/sh -c 'command -v rg >/dev/null 2>&1'; then
+  echo "STAGE:54:步骤4/5 安装 ripgrep（搜索加速）"
+  run_in /bin/sh -c 'apk add --no-cache ripgrep 2>&1' | tail -2
+fi
 HB=""
 count_pkgs() {
   ls -d "$RFS"/opt/venv/lib/python*/site-packages/*.dist-info 2>/dev/null | wc -l | tr -d ' '
