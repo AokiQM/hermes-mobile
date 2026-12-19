@@ -2919,6 +2919,7 @@ class ChatViewModel(
                 val fastFlag =
                     (infoMap?.get("fast") as? Boolean)
                         ?: (if (serviceTier != null) serviceTier == "priority" else null)
+                val projectId = (infoMap?.get("project") as? Map<*, *>)?.get("id") as? String
 
                 // B8 (Jun 20 2026, kanban t_session_resume): do NOT reload
                 // cached messages here — switchSession() already did so before
@@ -2951,6 +2952,7 @@ class ChatViewModel(
                         fastMode = fastFlag ?: false,
                         isFastModeChanging = false,
                         terminalBackend = terminalBackend ?: it.terminalBackend,
+                        sessionProjectId = projectId,
                     )
                 }
                 val resumedModelLabel =
