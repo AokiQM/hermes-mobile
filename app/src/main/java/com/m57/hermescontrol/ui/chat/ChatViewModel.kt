@@ -3342,6 +3342,19 @@ class ChatViewModel(
             }
         }
 
+        // 上一回合被硬中断（后端重启/被杀）留下的 unknown 回合会让整个会话 paused，
+        // 任何操作都回 unknown_execution。给一句可执行的提示，而不是裸 RPC 错误。
+        if (errorMsg.contains("unknown_execution")) {
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    errorMessage =
+                        "这个聊天上次被中断过（上一回合状态未知），先发一条 /discard 丢弃它，然后就能继续/切模型。",
+                )
+            }
+            return
+        }
+
         // Surface error in UI (these are server-pushed RpcError for
         // fire-and-forget RPCs — awaited RPCs handle their own failure
         // via the HermesWsClient.request() deferred).

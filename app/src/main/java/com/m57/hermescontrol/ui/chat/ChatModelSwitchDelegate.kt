@@ -210,10 +210,9 @@ class ChatModelSwitchDelegate(
                 modelPickerLoading = !hasCached,
             )
         }
-        if (!hasCached) {
-            loadModelOptions(refresh = false)
-        } else {
-            // Refresh shared picker state on every open, not just first load.
+        // 每次打开都重新拉一次（缓存先展示），否则新增/改过的供应商在对话框里看不到
+        loadModelOptions(refresh = false)
+        if (hasCached) {
             syncDaybreak()
         }
     }
