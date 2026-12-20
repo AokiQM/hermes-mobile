@@ -24,7 +24,7 @@ data class ProviderAccount(
 /** 一个模型：上下文、能力、思考、总结阈值。 */
 data class ProviderModel(
     val name: String,
-    val contextK: Int = 0,
+    val contextK: Int = 1000,
     val tools: Boolean = true,
     val vision: Boolean = false,
     val audio: Boolean = false,
@@ -422,17 +422,14 @@ object ConfigAssistant {
             ""
         }
 
-    private fun hermesProvider(type: String): String =
+    private fun hermesProvider(type: String): String = "custom"
+
+    /** 接口协议 → hermes 的 model.api_mode。 */
+    private fun apiModeFor(type: String): String =
         when (type) {
-            "openai_responses" -> "openai-api"
-            "anthropic" -> "anthropic"
-            "gemini" -> "custom"
-            "deepseek" -> "deepseek"
-            "openrouter" -> "openrouter"
-            "zai" -> "zai"
-            "kimi" -> "kimi-for-coding"
-            "alibaba" -> "alibaba"
-            else -> "custom"
+            "openai_responses" -> "codex_responses"
+            "anthropic" -> "anthropic_messages"
+            else -> "chat_completions"
         }
 
     /** App 进程无存储权限，读 /sdcard 下的配置只能走 su。 */
@@ -533,6 +530,7 @@ object ConfigAssistant {
                 "provider" to hermesProvider(provider.type),
                 "base_url" to baseUrl,
                 "api_key" to provider.apiKey.trim(),
+                "api_mode" to apiModeFor(provider.type),
             )
         if (activeModel != null && activeModel.contextK > 0) {
             values["context_length"] = (activeModel.contextK * 1024).toString()

@@ -52,6 +52,11 @@ private data class ProviderType(
 
 private val PROVIDER_TYPES =
     listOf(
+        ProviderType("openai_chat", "OpenAI 兼容", "https://api.openai.com/v1"),
+        ProviderType("openai_responses", "OpenAI Responses 兼容", "https://api.openai.com/v1"),
+        ProviderType("anthropic", "Anthropic 兼容", "https://api.anthropic.com"),
+        ProviderType("gemini", "Gemini 兼容", "https://generativelanguage.googleapis.com/v1beta/openai"),
+        ProviderType("local", "本地网关", "http://127.0.0.1:8080/v1"),
         ProviderType("custom", "自定义", ""),
     )
 
@@ -118,6 +123,9 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
     var fetchedModels by remember { mutableStateOf(listOf<String>()) }
     var modelFetchStatus by remember { mutableStateOf("") }
     var modelFetching by remember { mutableStateOf(false) }
+    var syncingProviderId by remember { mutableStateOf("") }
+    var selectionProviderId by remember { mutableStateOf("") }
+    var selectedModels by remember { mutableStateOf(setOf<String>()) }
     val active = providers.firstOrNull { it.id == activeId } ?: providers.firstOrNull()
 
     fun save(next: List<Provider>) {
@@ -146,7 +154,7 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
     fun openEditor(provider: Provider?) {
         editingProvider = provider
         editName = provider?.name ?: ""
-        editType = provider?.type?.takeIf { t -> PROVIDER_TYPES.any { it.id == t } } ?: "custom"
+        editType = provider?.type?.takeIf { t -> PROVIDER_TYPES.any { it.id == t } } ?: "openai_chat"
         editBase = provider?.baseUrl ?: ""
         editAccounts = provider?.accounts ?: emptyList()
         editModels = provider?.models ?: emptyList()
@@ -266,6 +274,68 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
                                 modelDialogOpen = true
                             },
                         ) { Text("+ 添加模型") }
+                        ExpressiveTextButton(
+                            onClick = {
+                                if (syncingProviderId.isEmpty()) {
+                                    syncingProviderId = provider.id
+                                    scope.launch {
+                                        val r =
+                                            withContext(Dispatchers.IO) {
+                                                ConfigAssistant.fetchModels(provider)
+                                            }
+                                        syncingProviderId = ""
+                                        if (r.models.isNotEmpty()) {
+                                            val fetched = r.models
+                                            val added = fetched.filter { n -> provider.models.none { it.name == n } }
+                                            val removed = provider.models.filter { m -> fetched.none { it == m.name } }
+                                            val kept =
+                                                provider.models.filter { m -> fetched.contains(m.name) } +
+                                                    added.map { ProviderModel(name = it) }
+                                            val keptModel =
+                                                provider.model.takeIf { m ->
+                                                    m.isNotBlank() && kept.any { k -> k.name == m }
+                                                }
+                                            val nextModel = keptModel ?: kept.firstOrNull()?.name ?: ""
+                                            replaceProvider(provider.copy(models = kept, model = nextModel))
+                                            onMessage("同步完成：新增 " + added.size + " 个，移除 " + removed.size + " 个")
+                                        } else {
+                                            onMessage("同步失败：" + r.detail)
+                                        }
+                                    }
+                                }
+                            },
+                            enabled = syncingProviderId.isEmpty(),
+                        ) { Text(if (syncingProviderId == provider.id) "同步中…" else "同步全部") }
+                        ExpressiveTextButton(
+                            onClick = {
+                                selectionProviderId = if (selectionProviderId == provider.id) "" else provider.id
+                                selectedModels = emptySet()
+                            },
+                        ) { Text(if (selectionProviderId == provider.id) "取消多选" else "多选") }
+                    }
+                    if (selectionProviderId == provider.id) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            ExpressiveTextButton(
+                                onClick = {
+                                    val all = provider.models.map { it.name }.toSet()
+                                    selectedModels = if (selectedModels.size == all.size) emptySet() else all
+                                },
+                            ) { Text(if (selectedModels.size == provider.models.size) "取消全选" else "全选") }
+                            ExpressiveTextButton(
+                                onClick = {
+                                    if (selectedModels.isNotEmpty()) {
+                                        val count = selectedModels.size
+                                        replaceProvider(
+                                            provider.copy(
+                                                models = provider.models.filter { it.name !in selectedModels },
+                                            ),
+                                        )
+                                        selectedModels = emptySet()
+                                        onMessage("已删除 " + count + " 个模型")
+                                    }
+                                },
+                            ) { Text("删除选中 (" + selectedModels.size + ")") }
+                        }
                     }
                     val tr = testResults[provider.id]
                     if (tr != null) {
@@ -294,6 +364,18 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
+                                if (selectionProviderId == provider.id) {
+                                    ExpressiveTextButton(
+                                        onClick = {
+                                            selectedModels =
+                                                if (model.name in selectedModels) {
+                                                    selectedModels - model.name
+                                                } else {
+                                                    selectedModels + model.name
+                                                }
+                                        },
+                                    ) { Text(if (model.name in selectedModels) "☑" else "☐") }
+                                }
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = model.name,
