@@ -52,18 +52,6 @@ private data class ProviderType(
 
 private val PROVIDER_TYPES =
     listOf(
-        ProviderType("openai_responses", "OpenAI Responses", "https://api.openai.com/v1"),
-        ProviderType("openai_chat", "OpenAI Chat", "https://api.openai.com/v1"),
-        ProviderType("deepseek", "DeepSeek", "https://api.deepseek.com/v1"),
-        ProviderType("openrouter", "OpenRouter", "https://openrouter.ai/api/v1"),
-        ProviderType("anthropic", "Anthropic (Claude)", "https://api.anthropic.com"),
-        ProviderType("gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai"),
-        ProviderType("zai", "智谱 GLM", "https://open.bigmodel.cn/api/paas/v4"),
-        ProviderType("kimi", "Kimi", "https://api.moonshot.cn/v1"),
-        ProviderType("alibaba", "阿里百炼", "https://dashscope.aliyuncs.com/compatible-mode/v1"),
-        ProviderType("siliconflow", "硅基流动", "https://api.siliconflow.cn/v1"),
-        ProviderType("doubao", "火山方舟", "https://ark.cn-beijing.volces.com/api/v3"),
-        ProviderType("xai", "xAI Grok", "https://api.x.ai/v1"),
         ProviderType("custom", "自定义", ""),
     )
 
@@ -158,7 +146,7 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
     fun openEditor(provider: Provider?) {
         editingProvider = provider
         editName = provider?.name ?: ""
-        editType = provider?.type ?: "openai_chat"
+        editType = provider?.type?.takeIf { t -> PROVIDER_TYPES.any { it.id == t } } ?: "custom"
         editBase = provider?.baseUrl ?: ""
         editAccounts = provider?.accounts ?: emptyList()
         editModels = provider?.models ?: emptyList()
@@ -190,7 +178,7 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
             )
         } else {
             Text(
-                text = "还没有供应商，点下面「添加供应商」选一个类型填 API 地址和密钥。",
+                text = "还没有配置，点下面「添加配置」填中转站/AI 的 API 地址和密钥。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -389,14 +377,14 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
         ExpressiveButton(
             onClick = { openEditor(null) },
             modifier = Modifier.fillMaxWidth(),
-        ) { Text("添加供应商") }
+        ) { Text("添加配置") }
     }
 
     if (dialogOpen) {
         val typeDef = PROVIDER_TYPES.firstOrNull { it.id == editType }
         AlertDialog(
             onDismissRequest = { dialogOpen = false },
-            title = { Text(if (editingProvider == null) "添加供应商" else "编辑供应商") },
+            title = { Text(if (editingProvider == null) "添加配置" else "编辑配置") },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -603,7 +591,7 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
                         }
                         dialogOpen = false
                         val savedName = provider.name.ifBlank { typeLabel(provider.type) }
-                        applyAndRestart("已保存供应商 " + savedName)
+                        applyAndRestart("已保存配置 " + savedName)
                     },
                     enabled = editBase.isNotBlank(),
                 ) { Text("保存") }

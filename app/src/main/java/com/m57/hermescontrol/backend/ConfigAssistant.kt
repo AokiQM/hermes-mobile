@@ -207,11 +207,29 @@ object ConfigAssistant {
         return ids.distinct().sorted()
     }
 
+    /** 首次启动 / 配置为空时的内置兜底：DeepSeek（统一按自定义的 OpenAI 兼容方式接）。 */
+    fun builtinProviders(): MutableList<Provider> =
+        mutableListOf(
+            Provider(
+                id = "builtin-deepseek",
+                name = "DeepSeek",
+                baseUrl = "https://api.deepseek.com/v1",
+                apiKey = "",
+                model = "deepseek-flash",
+                type = "custom",
+                models =
+                    listOf(
+                        ProviderModel(name = "deepseek-flash"),
+                        ProviderModel(name = "deepseek-v4-pro"),
+                    ),
+            ),
+        )
+
     fun loadProviders(context: Context): MutableList<Provider> {
         val list = mutableListOf<Provider>()
         val file = store(context)
         if (!file.exists()) {
-            return list
+            return builtinProviders()
         }
         try {
             val array = JSONArray(file.readText())
