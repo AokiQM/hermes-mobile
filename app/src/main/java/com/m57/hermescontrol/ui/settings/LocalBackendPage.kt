@@ -681,7 +681,6 @@ internal fun LocalBackendPage(onBack: () -> Unit) {
                 }
             }
 
-            ProvidersCard(onMessage = { message = it })
 
             SectionCard {
                 Text("诊断与日志", style = MaterialTheme.typography.titleMedium)

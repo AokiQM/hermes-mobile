@@ -74,6 +74,7 @@ import com.m57.hermescontrol.ui.model.components.MoaConfigDialog
 import com.m57.hermescontrol.ui.model.components.ModelCapabilitySummary
 import com.m57.hermescontrol.ui.model.components.ModelPickerDialog
 import com.m57.hermescontrol.ui.model.components.ProviderUsageChip
+import com.m57.hermescontrol.ui.settings.ProvidersCard
 import com.m57.hermescontrol.ui.common.ExpressiveButton as Button
 import com.m57.hermescontrol.ui.common.ExpressiveCircularProgressIndicator as CircularProgressIndicator
 import com.m57.hermescontrol.ui.common.ExpressiveIconButton as IconButton
@@ -176,6 +177,9 @@ fun ModelScreen(
                                 onConfigureMoa = { viewModel.openMoaDialog() },
                             )
                         }
+
+                        // ── 自定义配置（添加配置 / 切换中转站） ──
+                        item { ProvidersCard(onMessage = { viewModel.showToast(it) }) }
 
                         // ── Search Bar ──
                         item {

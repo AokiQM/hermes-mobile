@@ -675,6 +675,10 @@ class ModelViewModel(
         _uiState.update { it.copy(toastMessage = null) }
     }
 
+    fun showToast(message: String) {
+        _uiState.update { it.copy(toastMessage = message) }
+    }
+
     companion object {
         private const val MAX_PINNED_MODELS = 15
     }
