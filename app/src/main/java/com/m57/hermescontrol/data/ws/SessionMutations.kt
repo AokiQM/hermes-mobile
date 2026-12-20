@@ -167,6 +167,35 @@ internal class SessionMutations {
         inFlight[rpcId] = params
     }
 
+    /** The wire params a pending mutation was sent with (for retrying a fence refusal). */
+    fun paramsFor(rpcId: String): JsonObject? = inFlight[rpcId]
+
+    /**
+     * Rebuild a fenced edit that was refused with revision_conflict / stale_generation: same
+     * operation/payload, fresh expected_revision / expected_generation and a new request_id.
+     */
+    fun rebuildAfterConflict(
+        refused: JsonObject,
+        generation: Int?,
+    ): JsonObject? {
+        val sessionId = (refused["session_id"] as? JsonPrimitive)?.contentOrNull ?: return null
+        val revision = revisions[sessionId] ?: return null
+        val operation = (refused["operation"] as? JsonPrimitive)?.contentOrNull ?: return null
+        val payload = refused["payload"] as? JsonObject ?: JsonObject(emptyMap())
+        val fenced = operation in setOf("workspace", "compress", "delete", "branch", "model", "rewind", "reset")
+        if (fenced && generation == null) return null
+        val body =
+            buildMap<String, JsonElement> {
+                put("session_id", JsonPrimitive(sessionId))
+                put("request_id", JsonPrimitive(UUID.randomUUID().toString()))
+                put("expected_revision", JsonPrimitive(revision))
+                if (fenced) put("expected_generation", JsonPrimitive(generation))
+                put("operation", JsonPrimitive(operation))
+                put("payload", payload)
+            }
+        return JsonObject(body)
+    }
+
     /** #541: normalize a branch receipt before either typed callers or event consumers see it. */
     fun mapResult(
         rpcId: String,

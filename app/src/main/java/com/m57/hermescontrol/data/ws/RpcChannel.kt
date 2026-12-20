@@ -62,6 +62,7 @@ internal class RpcChannel(
         var timeoutJob: Job? = null,
         val suppressErrorEvent: Boolean = false,
         val suppressResultEvent: Boolean = false,
+        val conflictRetried: Boolean = false,
     )
 
     private val requestId = AtomicInteger(0)
@@ -517,11 +518,13 @@ internal class RpcChannel(
         result: Any?,
         error: JsonRpcError?,
     ) {
+        val refusedParams = if (error != null) mutations.paramsFor(id) else null
         mutations.settle(id, result as? JsonElement, error?.data)
         val call = pendingCalls.remove(id) ?: return
         removeQueuedMessage(id)
         call.timeoutJob?.cancel()
         if (error != null) {
+            if (!call.conflictRetried && retryFenceConflict(error, refusedParams, call)) return
             call.deferred.completeExceptionally(
                 HermesWsClient.HermesRpcException(
                     message = error.message,
@@ -533,6 +536,50 @@ internal class RpcChannel(
             call.deferred.complete(result)
         }
         onIdleCheck()
+    }
+
+    /**
+     * A revision_conflict / stale_generation refusal names the session's current fences. Re-send
+     * the same fenced edit once with them (new request_id) instead of surfacing an error the user
+     * cannot act on.
+     */
+    private fun retryFenceConflict(
+        error: JsonRpcError,
+        refusedParams: JsonObject?,
+        call: PendingCall,
+    ): Boolean {
+        if (error.code != 4001 || refusedParams == null) return false
+        val data = error.data as? JsonObject ?: return false
+        val reason = (data["reason"] as? JsonPrimitive)?.contentOrNull
+        if (reason != "revision_conflict" && reason != "stale_generation") return false
+        val sessionId = (refusedParams["session_id"] as? JsonPrimitive)?.contentOrNull ?: return false
+        (data["execution_generation"] as? JsonPrimitive)?.intOrNull?.let { gen ->
+            generations.merge(sessionId, gen) { old, new -> maxOf(old, new) }
+        }
+        val body = mutations.rebuildAfterConflict(refusedParams, generations[sessionId]) ?: return false
+        val newId = nextId()
+        val request = JsonRpcRequest(id = newId, method = WsMethods.SESSION_MUTATE, params = body)
+        synchronized(outboundLock) {
+            pendingCalls[newId] =
+                PendingCall(
+                    method = call.method,
+                    deferred = call.deferred,
+                    suppressErrorEvent = call.suppressErrorEvent,
+                    suppressResultEvent = call.suppressResultEvent,
+                    conflictRetried = true,
+                )
+            mutations.track(newId, body)
+            if (!sendFrame(encodeRequest(request))) {
+                pendingCalls.remove(newId)
+                return false
+            }
+            pendingCalls[newId]?.timeoutJob =
+                scope.launch {
+                    delay(HermesWsClient.REQUEST_TIMEOUT_MS)
+                    resolvePending(newId, null, JsonRpcError(-1, "Request timed out: " + call.method))
+                }
+        }
+        return true
     }
 
     /**
