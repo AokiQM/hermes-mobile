@@ -422,8 +422,6 @@ object ConfigAssistant {
             ""
         }
 
-    private fun hermesProvider(type: String): String = "custom"
-
     /** 接口协议 → hermes 的 model.api_mode。 */
     private fun apiModeFor(type: String): String =
         when (type) {
@@ -527,7 +525,7 @@ object ConfigAssistant {
         val values =
             linkedMapOf(
                 "default" to modelName.trim(),
-                "provider" to hermesProvider(provider.type),
+                "provider" to provider.id,
                 "base_url" to baseUrl,
                 "api_key" to provider.apiKey.trim(),
                 "api_mode" to apiModeFor(provider.type),
@@ -541,7 +539,10 @@ object ConfigAssistant {
                 home.absolutePath + "/config.yaml",
                 rootfsHome.absolutePath + "/config.yaml",
             )
-        cfgTmp.writeText(mergeCompressionThreshold(mergeModelBlock(cfgText, values), activeModel?.summaryPct ?: 0))
+        val cfgWithProviders = replaceTopSection(cfgText, "providers", buildProvidersSection(list))
+        cfgTmp.writeText(
+            mergeCompressionThreshold(mergeModelBlock(cfgWithProviders, values), activeModel?.summaryPct ?: 0),
+        )
         // hermes home 属主是 root，普通写入会失败：写到 filesDir 再由 su 拷进去
         // 同时写 hermes_home 和 rootfs/root/.hermes（bind 挂载失败时实际生效的是后者）
         val envMergedTmp = File(context.filesDir, "hermes-env.merged")
@@ -561,7 +562,7 @@ object ConfigAssistant {
         val res = LocalBackend.runSuResult(context, cmd)
         LocalBackend.log(
             context,
-            "config: model=" + modelName + " provider=" + hermesProvider(provider.type) + " base=" + baseUrl +
+            "config: model=" + modelName + " provider=" + provider.id + " base=" + baseUrl +
                 " sync rc=" + res.code + " " + res.output.take(160),
         )
     }
@@ -603,6 +604,61 @@ object ConfigAssistant {
             lines.add(end, "  threshold: " + ratio)
         }
         return lines.joinToString("\n") + "\n"
+    }
+
+    /** 顶层块（如 providers:）整体替换成生成内容。 */
+    private fun replaceTopSection(
+        yaml: String,
+        sectionName: String,
+        sectionText: String,
+    ): String {
+        val lines = yaml.split("\n").toMutableList()
+        val out = mutableListOf<String>()
+        var skipping = false
+        for (line in lines) {
+            if (line.trimEnd() == sectionName + ":") {
+                skipping = true
+                continue
+            }
+            if (skipping) {
+                if (line.startsWith(" ") || line.isBlank()) {
+                    continue
+                }
+                skipping = false
+            }
+            out.add(line)
+        }
+        while (out.isNotEmpty() && out[out.size - 1].isBlank()) {
+            out.removeAt(out.size - 1)
+        }
+        if (out.isNotEmpty()) {
+            out.add("")
+        }
+        return out.joinToString("\n") + "\n" + sectionText
+    }
+
+    /** 把 app 里所有配置写成 hermes 的 providers: 命名自定义端点（模型页可共存、可切换）。 */
+    private fun buildProvidersSection(providers: List<Provider>): String {
+        val sb = StringBuilder("providers:\n")
+        for (p in providers) {
+            sb.append("  ").append(p.id).append(":\n")
+            sb.append("    name: ").append(yamlQuote(p.name.ifBlank { p.id })).append("\n")
+            sb.append("    base_url: ").append(yamlQuote(normalizeBase(p.baseUrl, p.type))).append("\n")
+            sb.append("    model: ").append(yamlQuote(p.model)).append("\n")
+            sb.append("    api_mode: ").append(apiModeFor(p.type)).append("\n")
+            sb.append("    discover_models: false\n")
+            if (p.apiKey.isNotBlank()) {
+                sb.append("    api_key: ").append(yamlQuote(p.apiKey.trim())).append("\n")
+            }
+            sb.append("    models:\n")
+            val names = p.models.map { it.name }.ifEmpty { listOf(p.model) }
+            for (name in names) {
+                if (name.isNotBlank()) {
+                    sb.append("      ").append(yamlQuote(name)).append(": {}\n")
+                }
+            }
+        }
+        return sb.toString()
     }
 
     private fun mergeModelBlock(

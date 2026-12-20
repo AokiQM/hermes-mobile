@@ -412,6 +412,10 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
                                     ExpressiveOutlinedButton(
                                         onClick = {
                                             replaceProvider(provider.copy(model = model.name))
+                                            if (activeId != provider.id) {
+                                                activeId = provider.id
+                                                ConfigAssistant.setActive(context, provider.id)
+                                            }
                                             applyAndRestart("当前模型：" + model.name)
                                         },
                                     ) { Text("设为当前") }
