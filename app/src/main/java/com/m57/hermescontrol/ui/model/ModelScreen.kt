@@ -104,11 +104,11 @@ fun ModelScreen(
         }
     val filteredProviders =
         remember(query, state.providers, activeConfigName) {
-            state.providers
-                .map { provider ->
+            val renamed =
+                state.providers.map { provider ->
                     if (provider.slug == "custom") provider.copy(name = activeConfigName) else provider
                 }
-                .filter { provider ->
+            renamed.filter { provider ->
                     provider.name.contains(query, ignoreCase = true) ||
                         provider.slug.contains(query, ignoreCase = true) ||
                         provider.models.orEmpty().any { model ->
