@@ -310,14 +310,18 @@ class ModelViewModel(
             modelInfoScope = requestScope
             _uiState.update {
                 it.copy(
-                    providers = catalogStore.state.value.providers.onlyUserProviders(),
+                    providers =
+                        catalogStore.state.value.providers
+                            .onlyUserProviders(),
                     modelInfo = null,
                 )
             }
         } else if (clearExisting) {
             _uiState.update {
                 it.copy(
-                    providers = catalogStore.state.value.providers.onlyUserProviders(),
+                    providers =
+                        catalogStore.state.value.providers
+                            .onlyUserProviders(),
                     modelInfo = null,
                 )
             }
