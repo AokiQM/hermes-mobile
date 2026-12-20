@@ -221,16 +221,16 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
                     ExpressiveTextButton(onClick = { openEditor(provider) }) { Text("编辑") }
                     ExpressiveTextButton(
                         onClick = {
-                            save(providers.filter { it.id != provider.id })
-                            val fallback = providers.firstOrNull { it.id != provider.id }?.id
+                            val remaining = providers.filter { it.id != provider.id }
+                            save(remaining)
                             if (activeId == provider.id) {
-                                activeId = fallback
-                                if (fallback != null) {
-                                    ConfigAssistant.setActive(context, fallback)
-                                    ConfigAssistant.applyActive(context)
+                                activeId = remaining.firstOrNull()?.id
+                                if (activeId != null) {
+                                    ConfigAssistant.setActive(context, activeId!!)
                                 }
                             }
-                            onMessage("已删除 " + provider.name.ifBlank { typeLabel(provider.type) })
+                            // 删除后也要重写 hermes 的 providers 段，不能留下已删配置的残留
+                            applyAndRestart("已删除 " + provider.name.ifBlank { typeLabel(provider.type) })
                         },
                     ) { Text("删除") }
                     ExpressiveTextButton(

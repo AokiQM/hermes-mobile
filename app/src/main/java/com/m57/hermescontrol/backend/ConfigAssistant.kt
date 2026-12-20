@@ -468,7 +468,11 @@ object ConfigAssistant {
     fun applyActive(context: Context) {
         val list = loadProviders(context)
         val id = activeId(context)
-        val provider = list.firstOrNull { it.id == id } ?: list.firstOrNull() ?: return
+        val provider = list.firstOrNull { it.id == id } ?: list.firstOrNull()
+        if (provider == null) {
+            clearProviders(context)
+            return
+        }
         val activeModel = provider.models.firstOrNull { it.name == provider.model }
         val modelName = provider.model.ifBlank { activeModel?.name ?: provider.models.firstOrNull()?.name ?: "" }
         val baseUrl = normalizeBase(provider.baseUrl, provider.type)
@@ -604,6 +608,26 @@ object ConfigAssistant {
             lines.add(end, "  threshold: " + ratio)
         }
         return lines.joinToString("\n") + "\n"
+    }
+
+    /** 配置全删光时把 config.yaml 的 providers: 段清空，避免残留已删除的端点。 */
+    private fun clearProviders(context: Context) {
+        val home = LocalBackend.homeDir(context)
+        val rootfsHome = File(LocalBackend.runtimeDir(context), "rootfs/root/.hermes")
+        val cfgText =
+            suReadFirst(
+                context,
+                home.absolutePath + "/config.yaml",
+                rootfsHome.absolutePath + "/config.yaml",
+            )
+        val tmp = File(context.filesDir, "hermes-config.yaml")
+        tmp.writeText(replaceTopSection(cfgText, "providers", "providers: {}\n"))
+        val cmd =
+            "cp '" + tmp.absolutePath + "' '" + home.absolutePath + "/config.yaml' && " +
+                "chmod 644 '" + home.absolutePath + "/config.yaml' && " +
+                "cp '" + tmp.absolutePath + "' '" + rootfsHome.absolutePath + "/config.yaml' && " +
+                "chmod 644 '" + rootfsHome.absolutePath + "/config.yaml'"
+        LocalBackend.runSuResult(context, cmd)
     }
 
     /** 顶层块（如 providers:）整体替换成生成内容。 */
