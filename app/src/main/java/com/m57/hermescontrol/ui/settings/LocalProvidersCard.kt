@@ -137,6 +137,12 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
         save(providers.map { if (it.id == provider.id) provider else it })
     }
 
+    fun syncActiveConfig() {
+        scope.launch {
+            withContext(Dispatchers.IO) { ConfigAssistant.applyActive(context) }
+        }
+    }
+
     fun applyAndRestart(tip: String) {
         scope.launch {
             onMessage(tip + " · 应用配置中…")
@@ -297,6 +303,7 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
                                                 }
                                             val nextModel = keptModel ?: kept.firstOrNull()?.name ?: ""
                                             replaceProvider(provider.copy(models = kept, model = nextModel))
+                                            syncActiveConfig()
                                             onMessage("同步完成：新增 " + added.size + " 个，移除 " + removed.size + " 个")
                                         } else {
                                             onMessage("同步失败：" + r.detail)
@@ -331,6 +338,7 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
                                             ),
                                         )
                                         selectedModels = emptySet()
+                                        syncActiveConfig()
                                         onMessage("已删除 " + count + " 个模型")
                                     }
                                 },
@@ -433,6 +441,7 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
                                     provider = provider,
                                     onChanged = { nextModel ->
                                         replaceProvider(withModel(provider, model.name, nextModel))
+                                        syncActiveConfig()
                                     },
                                 )
                             }
@@ -768,6 +777,7 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
                                     }
                                     fetchedModels = emptyList()
                                     modelDialogOpen = false
+                                    syncActiveConfig()
                                     onMessage("已加入 " + newNames.size + " 个模型")
                                 }
                             },
@@ -788,6 +798,7 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
                                         model = target.model.ifBlank { name },
                                     )
                                 replaceProvider(nextProvider)
+                                syncActiveConfig()
                                 if (editingProvider?.id == target.id) {
                                     editingProvider = nextProvider
                                     editModels = nextProvider.models
