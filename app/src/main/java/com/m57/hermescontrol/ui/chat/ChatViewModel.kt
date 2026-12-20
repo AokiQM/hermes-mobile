@@ -3343,14 +3343,26 @@ class ChatViewModel(
         }
 
         // 上一回合被硬中断（后端重启/被杀）留下的 unknown 回合会让整个会话 paused，
-        // 任何操作都回 unknown_execution。给一句可执行的提示，而不是裸 RPC 错误。
+        // 任何操作都回 unknown_execution。直接走 prompt.resolve_unknown（只带 session_id，
+        // hermes 端会丢弃该会话所有 unknown 回合），用户不用自己敲 /discard。
         if (errorMsg.contains("unknown_execution")) {
-            _uiState.update {
-                it.copy(
-                    isLoading = false,
-                    errorMessage =
-                        "这个聊天上次被中断过（上一回合状态未知），先发一条 /discard 丢弃它，然后就能继续/切模型。",
-                )
+            val sid = runtimeSessionId ?: _uiState.value.currentSessionId
+            if (sid != null) {
+                viewModelScope.launch(ioDispatcher) {
+                    wsClient.send(
+                        WsMethods.PROMPT_RESOLVE_UNKNOWN,
+                        mapOf("session_id" to sid),
+                        onSent = { id -> trackRequest(id, WsMethods.PROMPT_RESOLVE_UNKNOWN) },
+                    )
+                }
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = "上次被中断的回合已帮你丢弃，现在可以继续发消息或重试操作。",
+                    )
+                }
+            } else {
+                _uiState.update { it.copy(isLoading = false, errorMessage = errorMsg) }
             }
             return
         }

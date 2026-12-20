@@ -131,6 +131,7 @@ object WsMethods {
     const val SLASH_EXEC = "slash.exec"
     const val CONFIG_GET = "config.get"
     const val CONFIG_SET = "config.set"
+    const val PROMPT_RESOLVE_UNKNOWN = "prompt.resolve_unknown"
     const val RELOAD_MCP = "reload.mcp"
     const val SKILLS_RELOAD = "skills.reload"
     const val ROLLBACK_LIST = "rollback.list"
