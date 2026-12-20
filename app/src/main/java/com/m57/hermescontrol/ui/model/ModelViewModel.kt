@@ -116,7 +116,7 @@ class ModelViewModel(
                 _uiState.update {
                     val modelInfo = if (scopeChanged) null else it.modelInfo
                     it.copy(
-                        providers = catalogState.providers.withModelInfoCapabilities(modelInfo),
+                        providers = catalogState.providers.withModelInfoCapabilities(modelInfo).onlyUserProviders(),
                         modelInfo = modelInfo,
                         catalogLoading = catalogState.isRefreshing,
                     )
@@ -310,14 +310,14 @@ class ModelViewModel(
             modelInfoScope = requestScope
             _uiState.update {
                 it.copy(
-                    providers = catalogStore.state.value.providers,
+                    providers = catalogStore.state.value.providers.onlyUserProviders(),
                     modelInfo = null,
                 )
             }
         } else if (clearExisting) {
             _uiState.update {
                 it.copy(
-                    providers = catalogStore.state.value.providers,
+                    providers = catalogStore.state.value.providers.onlyUserProviders(),
                     modelInfo = null,
                 )
             }
@@ -334,7 +334,8 @@ class ModelViewModel(
                         it.copy(
                             providers =
                                 catalogStore.state.value.providers
-                                    .withModelInfoCapabilities(result.data),
+                                    .withModelInfoCapabilities(result.data)
+                                    .onlyUserProviders(),
                             modelInfo = result.data,
                         )
                     }
@@ -725,3 +726,14 @@ class ModelViewModel(
         }
     }
 }
+
+/** 只让「自定义 / 当前」供应商进 UI：内置的 nous / openai-api / deepseek 等一律隐藏。 */
+private fun List<ModelProvider>.onlyUserProviders(): List<ModelProvider> =
+    filter { it.is_user_defined == true || it.is_current == true }
+        .map { provider ->
+            if (provider.slug == "custom" && provider.name == "Custom endpoint") {
+                provider.copy(name = "自定义")
+            } else {
+                provider
+            }
+        }
