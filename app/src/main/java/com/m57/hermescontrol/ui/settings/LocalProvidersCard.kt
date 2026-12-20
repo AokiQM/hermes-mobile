@@ -661,6 +661,31 @@ internal fun ProvidersCard(onMessage: (String) -> Unit) {
                                 )
                             }
                         }
+                        ExpressiveTextButton(
+                            onClick = {
+                                if (target != null) {
+                                    val existing = target.models.map { it.name }.toMutableSet()
+                                    val newNames = fetchedModels.filter { existing.add(it) }
+                                    if (newNames.isNotEmpty()) {
+                                        val added = newNames.map { ProviderModel(name = it) }
+                                        val nextProvider =
+                                            target.copy(
+                                                models = target.models + added,
+                                                model = target.model.ifBlank { newNames.first() },
+                                            )
+                                        replaceProvider(nextProvider)
+                                        if (editingProvider?.id == target.id) {
+                                            editingProvider = nextProvider
+                                            editModels = nextProvider.models
+                                            editActiveModel = nextProvider.model
+                                        }
+                                    }
+                                    fetchedModels = emptyList()
+                                    modelDialogOpen = false
+                                    onMessage("已加入 " + newNames.size + " 个模型")
+                                }
+                            },
+                        ) { Text("一键添加全部（" + fetchedModels.size + "）") }
                     }
                     ExpressiveTextButton(
                         onClick = {

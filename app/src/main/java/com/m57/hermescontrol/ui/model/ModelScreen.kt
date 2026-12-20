@@ -48,6 +48,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -60,6 +61,7 @@ import com.m57.hermescontrol.NavigationController
 import com.m57.hermescontrol.R
 import com.m57.hermescontrol.SettingsConnection
 import com.m57.hermescontrol.applock.AlertDialog
+import com.m57.hermescontrol.backend.ConfigAssistant
 import com.m57.hermescontrol.theme.HermesControlTheme
 import com.m57.hermescontrol.ui.common.EmptyState
 import com.m57.hermescontrol.ui.common.ErrorState
@@ -93,15 +95,26 @@ fun ModelScreen(
     var expandedProviderSlug by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
 
+    val context = LocalContext.current
+    val activeConfigName =
+        remember {
+            val list = ConfigAssistant.loadProviders(context)
+            val active = list.firstOrNull { it.id == ConfigAssistant.activeId(context) } ?: list.firstOrNull()
+            active?.name?.takeIf { it.isNotBlank() } ?: "自定义"
+        }
     val filteredProviders =
-        remember(query, state.providers) {
-            state.providers.filter { provider ->
-                provider.name.contains(query, ignoreCase = true) ||
-                    provider.slug.contains(query, ignoreCase = true) ||
-                    provider.models.orEmpty().any { model ->
-                        model.contains(query, ignoreCase = true)
-                    }
-            }
+        remember(query, state.providers, activeConfigName) {
+            state.providers
+                .map { provider ->
+                    if (provider.slug == "custom") provider.copy(name = activeConfigName) else provider
+                }
+                .filter { provider ->
+                    provider.name.contains(query, ignoreCase = true) ||
+                        provider.slug.contains(query, ignoreCase = true) ||
+                        provider.models.orEmpty().any { model ->
+                            model.contains(query, ignoreCase = true)
+                        }
+                }
         }
 
     LaunchedEffect(Unit) {

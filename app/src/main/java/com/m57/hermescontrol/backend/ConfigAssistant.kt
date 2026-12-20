@@ -543,7 +543,7 @@ object ConfigAssistant {
                 home.absolutePath + "/config.yaml",
                 rootfsHome.absolutePath + "/config.yaml",
             )
-        cfgTmp.writeText(mergeModelBlock(cfgText, values))
+        cfgTmp.writeText(mergeCompressionThreshold(mergeModelBlock(cfgText, values), activeModel?.summaryPct ?: 0))
         // hermes home 属主是 root，普通写入会失败：写到 filesDir 再由 su 拷进去
         // 同时写 hermes_home 和 rootfs/root/.hermes（bind 挂载失败时实际生效的是后者）
         val envMergedTmp = File(context.filesDir, "hermes-env.merged")
@@ -566,6 +566,45 @@ object ConfigAssistant {
             "config: model=" + modelName + " provider=" + hermesProvider(provider.type) + " base=" + baseUrl +
                 " sync rc=" + res.code + " " + res.output.take(160),
         )
+    }
+
+    /** 把当前模型的「总结阈值 (%)」写进 config.yaml 的 compression.threshold（0-1 比例）。 */
+    private fun mergeCompressionThreshold(
+        yaml: String,
+        pct: Int,
+    ): String {
+        if (pct <= 0) {
+            return yaml
+        }
+        val ratio = String.format(java.util.Locale.US, "%.2f", pct / 100.0)
+        val lines = if (yaml.isEmpty()) mutableListOf<String>() else yaml.split("\n").toMutableList()
+        while (lines.isNotEmpty() && lines[lines.size - 1].isBlank()) {
+            lines.removeAt(lines.size - 1)
+        }
+        val start = lines.indexOfFirst { it.trimEnd() == "compression:" }
+        if (start < 0) {
+            if (lines.isNotEmpty()) {
+                lines.add("")
+            }
+            lines.add("compression:")
+            lines.add("  threshold: " + ratio)
+            return lines.joinToString("\n") + "\n"
+        }
+        var end = start + 1
+        while (end < lines.size && (lines[end].isBlank() || lines[end].startsWith(" "))) {
+            end++
+        }
+        val existing =
+            (start + 1 until end).firstOrNull {
+                val line = lines[it]
+                line.startsWith("  ") && !line.startsWith("   ") && line.trimStart().startsWith("threshold:")
+            }
+        if (existing != null) {
+            lines[existing] = "  threshold: " + ratio
+        } else {
+            lines.add(end, "  threshold: " + ratio)
+        }
+        return lines.joinToString("\n") + "\n"
     }
 
     private fun mergeModelBlock(
