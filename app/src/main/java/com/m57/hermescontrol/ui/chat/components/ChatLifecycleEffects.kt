@@ -12,9 +12,11 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
@@ -126,13 +128,19 @@ fun ChatLifecycleEffects(
     }
 
     // Refresh chat state when the app returns to the foreground.
+    val liveConnectionStatus by rememberUpdatedState(connectionStatus)
     DisposableEffect(lifecycleOwner) {
         val observer =
             LifecycleEventObserver { _, event ->
                 when (event) {
                     Lifecycle.Event.ON_START -> {
                         viewModel.refreshSettings()
-                        viewModel.refreshCurrentSession()
+                        // 回前台别每次重拉历史：WS 还连着时事件本来就是实时的，大聊天每次切后台回来
+                        // 重新 loadSessionMessages → 映射/合并巨量消息 → 主线程卡死甚至 OOM。
+                        // 只有连接不在线（后台被杀/断线重连）才补拉一次。
+                        if (liveConnectionStatus != ConnectionStatus.CONNECTED) {
+                            viewModel.refreshCurrentSession()
+                        }
                     }
 
                     else -> {}
