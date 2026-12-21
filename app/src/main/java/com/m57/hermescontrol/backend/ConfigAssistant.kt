@@ -571,41 +571,56 @@ object ConfigAssistant {
         )
     }
 
-    /** 把当前模型的「总结阈值 (%)」写进 config.yaml 的 compression.threshold（0-1 比例）。 */
+    /**
+     * 把当前模型的「总结阈值 (%)」写进 config.yaml 的 compression.threshold（0-1 比例），
+     * 并把 compression.checkpoint_required 关掉（没有支持 checkpoint 的 memory provider 时
+     * 开着它 hermes 会拒绝任何压缩，报 compression_checkpoint_required）。
+     */
     private fun mergeCompressionThreshold(
         yaml: String,
         pct: Int,
     ): String {
-        if (pct <= 0) {
-            return yaml
-        }
-        val ratio = String.format(java.util.Locale.US, "%.2f", pct / 100.0)
         val lines = if (yaml.isEmpty()) mutableListOf<String>() else yaml.split("\n").toMutableList()
         while (lines.isNotEmpty() && lines[lines.size - 1].isBlank()) {
             lines.removeAt(lines.size - 1)
         }
+        val ratio = if (pct > 0) String.format(java.util.Locale.US, "%.2f", pct / 100.0) else null
         val start = lines.indexOfFirst { it.trimEnd() == "compression:" }
         if (start < 0) {
             if (lines.isNotEmpty()) {
                 lines.add("")
             }
             lines.add("compression:")
-            lines.add("  threshold: " + ratio)
+            lines.add("  checkpoint_required: false")
+            if (ratio != null) {
+                lines.add("  threshold: " + ratio)
+            }
             return lines.joinToString("\n") + "\n"
         }
         var end = start + 1
         while (end < lines.size && (lines[end].isBlank() || lines[end].startsWith(" "))) {
             end++
         }
-        val existing =
+        fun findKey(name: String): Int =
             (start + 1 until end).firstOrNull {
                 val line = lines[it]
-                line.startsWith("  ") && !line.startsWith("   ") && line.trimStart().startsWith("threshold:")
-            }
-        if (existing != null) {
-            lines[existing] = "  threshold: " + ratio
-        } else {
-            lines.add(end, "  threshold: " + ratio)
+                line.startsWith("  ") && !line.startsWith("   ") && line.trimStart().startsWith(name + ":")
+            } ?: -1
+        val thresholdIdx = findKey("threshold")
+        val checkpointIdx = findKey("checkpoint_required")
+        if (ratio != null && thresholdIdx >= 0) {
+            lines[thresholdIdx] = "  threshold: " + ratio
+        }
+        if (checkpointIdx >= 0) {
+            lines[checkpointIdx] = "  checkpoint_required: false"
+        }
+        var insertAt = end
+        if (ratio != null && thresholdIdx < 0) {
+            lines.add(insertAt, "  threshold: " + ratio)
+            insertAt++
+        }
+        if (checkpointIdx < 0) {
+            lines.add(insertAt, "  checkpoint_required: false")
         }
         return lines.joinToString("\n") + "\n"
     }

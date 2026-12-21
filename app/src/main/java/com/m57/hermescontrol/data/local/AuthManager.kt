@@ -67,6 +67,8 @@ object AuthManager {
     private const val KEY_LEGACY_DEFAULT_MIGRATED = "legacy_default_migrated"
 
     @Volatile
+    /** 应用级 Context（供没有 Context 的 ViewModel 访问 ConfigAssistant 之类的工具）。 */
+    lateinit var appContext: Context
     private var prefsDeferred: Deferred<SharedPreferences>? = null
 
     @Volatile
@@ -200,6 +202,7 @@ object AuthManager {
     // Issue #1171: publish readiness only after persisted profiles and credentials are loaded.
     fun init(context: Context) {
         synchronized(this) {
+            appContext = context.applicationContext
             if (initialization != null && _initializationState.value != InitializationState.Failed) return
             val previousJob = appScope?.coroutineContext?.get(kotlinx.coroutines.Job)
             appScope?.cancel()

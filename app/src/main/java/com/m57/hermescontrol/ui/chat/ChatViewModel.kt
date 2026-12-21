@@ -7,6 +7,7 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.m57.hermescontrol.R
+import com.m57.hermescontrol.backend.ConfigAssistant
 import com.m57.hermescontrol.data.local.AuthManager
 import com.m57.hermescontrol.data.local.DataScope
 import com.m57.hermescontrol.data.local.HermesDatabase
@@ -6472,15 +6473,23 @@ class ChatViewModel(
         _uiState.update { it.copy(isCompressing = true, compressionStatus = "⏳ Compressing context...") }
         viewModelScope.launch(ioDispatcher) {
             try {
-                val result =
-                    wsClient.call(
-                        RpcMethods.SESSION_COMPRESS,
-                        SessionCompressParams(
-                            sessionId = rpcSessionId,
-                            focusTopic = focusTopic.takeIf { it.isNotBlank() },
-                        ),
-                        timeoutMs = 300_000L,
+                val params =
+                    SessionCompressParams(
+                        sessionId = rpcSessionId,
+                        focusTopic = focusTopic.takeIf { it.isNotBlank() },
                     )
+                val result =
+                    try {
+                        wsClient.call(RpcMethods.SESSION_COMPRESS, params, timeoutMs = 300_000L)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        if (e.message?.contains("compression_checkpoint_required") != true) throw e
+                        // 自动修：compression.checkpoint_required 开着但没 memory provider，
+                        // 把它关掉后重试一次压缩（以后不用再叫人来修）。
+                        withContext(ioDispatcher) { ConfigAssistant.applyActive(AuthManager.appContext) }
+                        wsClient.call(RpcMethods.SESSION_COMPRESS, params, timeoutMs = 300_000L)
+                    }
                 if (current()) handleCompressionResult(result, sessionId, generation)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
