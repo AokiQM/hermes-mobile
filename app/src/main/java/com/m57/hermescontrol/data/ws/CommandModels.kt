@@ -80,7 +80,8 @@ object CommandBlocklist {
             // TUI-only & client-local CLI extras (#2058, #2059)
             "/logs",
             "/mouse",
-            "/discard",
+            // "/discard" is NOT blocked — handled client-side (prompt.resolve_unknown)
+            // so it is visible in the menu and discards lost turns after a crashed turn.
             "/mcp",
             "/worktree",
             "/rewind",

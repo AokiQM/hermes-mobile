@@ -5495,6 +5495,11 @@ class ChatViewModel(
             return
         }
 
+        if (command.trim().lowercase().startsWith("/discard")) {
+            handleDiscardCommand()
+            return
+        }
+
         // Track per-command usage for the slash-autocomplete ranking (issue
         // #865). Counted here, AFTER the blocklist guard, so commands that
         // can never dispatch don't climb the ranking. Best-effort — a store
@@ -5859,6 +5864,34 @@ class ChatViewModel(
                     trackSessionRequest(id, WsMethods.SESSION_BRANCH_WHOLE, generation)
                 },
             )
+        }
+    }
+
+    /** 手动丢弃被硬中断留下的 unknown 回合（服务端 prompt.resolve_unknown owner 路径，只带 session_id）。 */
+    private fun handleDiscardCommand() {
+        val sid = runtimeSessionId ?: _uiState.value.currentSessionId
+        if (sid == null) {
+            addAssistantMessage("No active session.")
+            return
+        }
+        viewModelScope.launch(ioDispatcher) {
+            try {
+                val result =
+                    wsClient.call(
+                        WsMethods.PROMPT_RESOLVE_UNKNOWN,
+                        mapOf("session_id" to sid),
+                        suppressErrorEvent = true,
+                    )
+                val map = result.toAny() as? Map<*, *>
+                val discarded = (map?.get("discarded") as? Number)?.toInt() ?: 0
+                addAssistantMessage(
+                    if (discarded > 0) "已丢弃 $discarded 个丢失的回合，会话可以继续了。" else "没有需要丢弃的丢失回合。",
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                addAssistantMessage("/discard 失败: ${e.message}")
+            }
         }
     }
 
