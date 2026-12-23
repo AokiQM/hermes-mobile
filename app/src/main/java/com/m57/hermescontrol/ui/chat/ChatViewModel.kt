@@ -5876,13 +5876,15 @@ class ChatViewModel(
         }
         viewModelScope.launch(ioDispatcher) {
             try {
-                val result =
-                    wsClient.call(
-                        WsMethods.PROMPT_RESOLVE_UNKNOWN,
-                        mapOf("session_id" to sid),
-                        suppressErrorEvent = true,
-                    )
-                val map = result.toAny() as? Map<*, *>
+                val response =
+                    wsClient
+                        .request(
+                            WsMethods.PROMPT_RESOLVE_UNKNOWN,
+                            mapOf("session_id" to sid),
+                            suppressErrorEvent = true,
+                        ).await()
+                val result = if (response is JsonElement) response.toAny() else response
+                val map = result as? Map<*, *>
                 val discarded = (map?.get("discarded") as? Number)?.toInt() ?: 0
                 addAssistantMessage(
                     if (discarded > 0) "已丢弃 $discarded 个丢失的回合，会话可以继续了。" else "没有需要丢弃的丢失回合。",
